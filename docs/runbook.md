@@ -910,11 +910,28 @@ filled by the NGO backend through `PUT /internal/opportunities/{id}` (option a: 
     The log shows `internal route refused: caller '…AWSReservedSSO_AdministratorAccess…'`, and
     nothing was written to `vl-opportunity-index`.
 - **Logs:** `/ecs/vl-volunteer-api` since the v3 start shows no `matching:` errors or tracebacks.
-- **Pending:**
-  - volunteer-token `GET /me/recommendations` → 200, and NGO-token → 403
-  - a real NGO-signed sync, then ranked results and vectors appearing in both tables. The
-    index stays empty until Malek's `sync_opportunity` / resync is deployed; only
-    `vl-ngo-task-role` can assume the caller role.
+
+### Verification with the NGO sync live (28 Nov 2026)
+Malek deployed the NGO sync as `vl-ngo-api:3`. The first resync scanned 6 rows, synced 6 and
+failed 0. Create, edit and close then synced on their own, and a closed opportunity dropped out
+of recommendations. The Recommendations page at `/#/recommendations` shows ranked results.
+
+Checked read-only from the Volunteer account:
+- **`vl-opportunity-index`:** 7 rows (the 6 from the resync, plus one created afterwards that
+  synced on its own).
+  - Each row's `opportunityId`, `status` and `updatedAt` match `vl-opportunities` in the NGO
+    account exactly (3 open, 4 closed).
+  - Every row has a vector: `amazon.titan-embed-text-v2:0`, 512 dimensions, length 1.0000,
+    plus `sourceTextHash` and `embeddedAt`.
+  - An edited row (`7fa948a7…`) was re-embedded at the time of its edit; `9375ab70…` was
+    closed and kept its vector, because its text didn't change.
+- **`vl-volunteer-embeddings`:** 1 row, from the lazy embed on a volunteer's first
+  `GET /me/recommendations` (512 dimensions, length 1.0000). This shows the volunteer-token path
+  returned results.
+- **Logs:** `/ecs/vl-volunteer-api`, last 3 h: no `ERROR`, `Traceback`, `unavailable` or
+  `refused` lines.
+- **Not checked by me:** an NGO-token `GET /me/recommendations` → 403. The tests cover this
+  (`require_volunteer`).
 
 ### Cleanup (after the presentations)
 1. Remove both routes, and remove `…/PUT/internal/opportunities/*` from the caller role's policy.
