@@ -856,3 +856,21 @@ link to the page. Lint + build pass; browser test pending (local `npm run dev`).
   second from an outdated browser tab was refused.
 - Confirmed the full opportunity displays 1 / 1 and disables Accept.
 - Reminder, expiry, and event-reminder verification remains with Ahmad.
+
+## NGO matching sync integration — Malek — 2026-11-28
+
+- Branch: malek-ahmad-FINAL-integration-copy.
+- Integration commit: a6fcf9e.
+- NGO backend deployed as vl-ngo-api:3 using image vl-ngo-api:v3-matching-sync.
+- Create, edit, and close queue background sync of the saved row through the existing STS/SigV4 Volunteer API client.
+- Sync sends only the nine fields required by the matching contract.
+- Failed syncs receive three retries, then log the failure.
+- Background tasks are best-effort; admin resync repairs missed updates.
+- Added admin-only POST /admin/opportunities/resync with full scan pagination and success/failure counts.
+- Initial live resync: 6 scanned, 6 synced, 0 failed.
+- Integrated Recommendations.jsx and deployed the production frontend to S3/CloudFront.
+- Verified ranked recommendations on the hosted website.
+- Verified automatic create/edit sync without manual resync.
+- Verified closing Capacity limit test removed it from recommendations.
+- Validation: NGO 54 tests passed; Volunteer 185 tests passed; frontend lint and production build passed.
+- Tarek still needs to confirm the index rows and stored AI vectors.
