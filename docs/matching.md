@@ -1,8 +1,9 @@
 # AI matching — design, contracts and team asks (Tarek)
 
-Status: **code written and unit-tested locally, NOT deployed.** Nothing in AWS
-was created or changed for this slice yet. Everything under "Asks" is a
-proposal for Ahmad (ECS/IAM/API Gateway) and Malek (NGO backend) to apply.
+Status: **deployed as v3 on 27 Nov 2026** (Ahmad: task definition `vl-volunteer-api:5`,
+image `v3`; rollback `:4`). Tarek's live checks and results are in `docs/runbook.md` →
+"AI matching (Titan embeddings)". Still pending: Malek's NGO-side `sync_opportunity`/resync,
+and the token-based recommendation checks.
 
 Code: `backend/volunteer/matching/` · tests: `backend/volunteer/tests/test_matching*.py`
 · page: `frontend/src/pages/tarek/Recommendations.jsx`
@@ -26,9 +27,9 @@ Backends run as **ECS Fargate containers**, not Lambdas. For matching that means
 |---|---|
 | `vl-volunteers`, Cognito pool `us-east-1_is9qkiZoh`, Volunteer ECS service, API `57bc1lggo1` | Deployed (Ahmad, runbook) |
 | `vl-profile` Lambda | Deployed but **retired** from the API (kept as rollback) |
-| `matching/` package, `GET /me/recommendations`, `PUT /internal/opportunities/{id}` | Code only, in this branch |
-| Tables `vl-volunteer-embeddings`, `vl-opportunity-index` | Planned (§7) |
-| Bedrock permission on `vl-volunteer-task-role` | Planned (§7) |
+| `matching/` package, `GET /me/recommendations`, `PUT /internal/opportunities/{id}` | **Deployed** in v3 (`vl-volunteer-api:5`), 27 Nov 2026 |
+| Tables `vl-volunteer-embeddings`, `vl-opportunity-index` | **Deployed** (empty until the NGO sync runs) |
+| Bedrock permission on `vl-volunteer-task-role` | **Deployed** (`vl-matching-access`) |
 | NGO → Volunteer opportunity sync | **Decided: option (a)** (27 Nov 2026); NGO-side call not built yet |
 
 ## 3. Titan access check
@@ -329,7 +330,7 @@ is needed, and none is allowed anyway: the SCP denies `ec2:CreateVpcEndpoint`.
 
 ---
 
-## Runbook section: paste into `docs/runbook.md` when it's built
+## Runbook section (original template; the filled-in version is now in `docs/runbook.md`)
 
 ```markdown
 ## AI matching (Titan embeddings) — Tarek Kaadan — <DATE BUILT>
