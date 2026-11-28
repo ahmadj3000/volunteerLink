@@ -137,3 +137,42 @@ def decide(application_id: str, decision: str, ngo_id: str, capacity: int, decid
     return _call("POST", path, {
         "decision": decision, "ngoId": ngo_id, "capacity": capacity, "decidedBy": decided_by,
     })
+SYNC_FIELDS = (
+    "ngoId", "title", "description", "location", "skills",
+    "startAt", "endAt", "status", "updatedAt",
+)
+
+
+def sync_opportunity(item: dict) -> None:
+    path = (
+        "/internal/opportunities/"
+        + urllib.parse.quote(item["opportunityId"], safe="")
+    )
+    payload = {field: item[field] for field in SYNC_FIELDS}
+    status, _ = _call("PUT", path, payload)
+    if status != 200:
+        raise VolunteerServiceUnavailable(f"sync returned {status}")
+
+
+def sync_with_retries(item: dict) -> bool:
+    import logging
+    import time
+
+    logger = logging.getLogger(__name__)
+
+    # One initial attempt, followed by three retries.
+    for attempt, delay in enumerate((0, 0.2, 0.5, 1)):
+        if delay:
+            time.sleep(delay)
+        try:
+            sync_opportunity(item)
+            return True
+        except Exception as error:
+            if attempt == 3:
+                logger.error(
+                    "Opportunity sync failed: opportunityId=%s error=%s",
+                    item.get("opportunityId"),
+                    type(error).__name__,
+                )
+
+    return False

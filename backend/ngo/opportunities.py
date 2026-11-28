@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import boto3
-from fastapi import APIRouter, Depends, HTTPException
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -15,6 +17,7 @@ from pydantic import (
 )
 
 from auth import current_user
+from volunteer_client import sync_with_retries
 
 router = APIRouter()
 
@@ -66,14 +69,23 @@ def approved_ngo(user: dict = Depends(current_user)):
     ).get("Item")
 
     if not item or item.get("status") != "approved":
-        raise HTTPException(403, "Your organization must be approved before posting.")
+        raise HTTPException(
+            403, "Your organization must be approved before posting."
+        )
 
+    return user
+
+
+def admin_user(user: dict = Depends(current_user)):
+    if "admin" not in user["groups"]:
+        raise HTTPException(403, "The admin role is required.")
     return user
 
 
 @router.post("/ngo/opportunities", status_code=201)
 def create_opportunity(
     body: OpportunityCreate,
+    background_tasks: BackgroundTasks,
     user: dict = Depends(approved_ngo),
 ):
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -95,6 +107,8 @@ def create_opportunity(
         Item=item,
         ConditionExpression="attribute_not_exists(opportunityId)",
     )
+
+    background_tasks.add_task(sync_with_retries, item)
     return {"opportunity": item}
 
 
@@ -103,9 +117,6 @@ def list_opportunities(
     cursor: str | None = None,
     user: dict = Depends(current_user),
 ):
-    from uuid import UUID
-    from boto3.dynamodb.conditions import Attr
-
     scan_options = {
         "Limit": 25,
         "FilterExpression": Attr("status").eq("open"),
@@ -124,7 +135,7 @@ def list_opportunities(
         try:
             UUID(cursor)
         except ValueError:
-            raise HTTPException(400, "Invalid pagination cursor.")
+            raise HTTPException(400, "Invalid pagination cursor.") from None
         scan_options["ExclusiveStartKey"] = {"opportunityId": cursor}
 
     table = boto3.resource("dynamodb", region_name="us-east-1").Table(
@@ -148,9 +159,6 @@ def list_own_opportunities(
     cursor: str | None = None,
     user: dict = Depends(approved_ngo),
 ):
-    from uuid import UUID
-    from boto3.dynamodb.conditions import Attr
-
     fields = [
         "opportunityId", "title", "description", "location", "skills",
         "startAt", "endAt", "capacity", "isCrisis", "status", "updatedAt",
@@ -163,17 +171,19 @@ def list_own_opportunities(
         "ExpressionAttributeNames": names,
         "ConsistentRead": True,
     }
+
     if cursor is not None:
         try:
             UUID(cursor)
         except ValueError:
-            raise HTTPException(400, "Invalid pagination cursor.")
+            raise HTTPException(400, "Invalid pagination cursor.") from None
         options["ExclusiveStartKey"] = {"opportunityId": cursor}
 
     table = boto3.resource("dynamodb", region_name="us-east-1").Table(
         "vl-opportunities"
     )
     response = table.scan(**options)
+
     return {
         "items": response.get("Items", []),
         "nextCursor": response.get("LastEvaluatedKey", {}).get("opportunityId"),
@@ -184,21 +194,20 @@ def list_own_opportunities(
 def close_opportunity(
     opportunity_id: str,
     body: OpportunityClose,
+    background_tasks: BackgroundTasks,
     user: dict = Depends(approved_ngo),
 ):
-    from uuid import UUID
-    from botocore.exceptions import ClientError
-
     try:
         UUID(opportunity_id)
     except ValueError:
-        raise HTTPException(400, "Invalid opportunity ID.")
+        raise HTTPException(400, "Invalid opportunity ID.") from None
 
     table = boto3.resource("dynamodb", region_name="us-east-1").Table(
         "vl-opportunities"
     )
+
     try:
-        table.update_item(
+        response = table.update_item(
             Key={"opportunityId": opportunity_id},
             UpdateExpression="SET #status = :closed, #updated = :now",
             ConditionExpression=(
@@ -216,6 +225,7 @@ def close_opportunity(
                 ":expected": body.expectedUpdatedAt,
                 ":now": datetime.now(timezone.utc).isoformat(),
             },
+            ReturnValues="ALL_NEW",
         )
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
@@ -223,9 +233,10 @@ def close_opportunity(
                 409,
                 "Cannot close this post. It may have changed, be closed, "
                 "or belong to another NGO. Refresh the list.",
-            )
+            ) from None
         raise
 
+    background_tasks.add_task(sync_with_retries, response["Attributes"])
     return {"message": "Opportunity closed."}
 
 
@@ -237,15 +248,13 @@ class OpportunityEdit(OpportunityCreate):
 def edit_opportunity(
     opportunity_id: str,
     body: OpportunityEdit,
+    background_tasks: BackgroundTasks,
     user: dict = Depends(approved_ngo),
 ):
-    from uuid import UUID
-    from botocore.exceptions import ClientError
-
     try:
         UUID(opportunity_id)
     except ValueError:
-        raise HTTPException(400, "Invalid opportunity ID.")
+        raise HTTPException(400, "Invalid opportunity ID.") from None
 
     changes = {
         **body.model_dump(
@@ -255,6 +264,7 @@ def edit_opportunity(
         "endAt": body.endAt.astimezone(timezone.utc).isoformat(),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
+
     names = {
         f"#f{i}": field for i, field in enumerate(changes)
     }
@@ -271,8 +281,9 @@ def edit_opportunity(
     table = boto3.resource("dynamodb", region_name="us-east-1").Table(
         "vl-opportunities"
     )
+
     try:
-        table.update_item(
+        response = table.update_item(
             Key={"opportunityId": opportunity_id},
             UpdateExpression="SET " + ", ".join(
                 f"#f{i} = :v{i}" for i in range(len(changes))
@@ -283,6 +294,7 @@ def edit_opportunity(
             ),
             ExpressionAttributeNames=names,
             ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW",
         )
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
@@ -290,13 +302,43 @@ def edit_opportunity(
                 409,
                 "Cannot edit this post. It may have changed, be closed, "
                 "or belong to another NGO. Refresh the list.",
-            )
+            ) from None
         raise
 
+    item = response["Attributes"]
+    background_tasks.add_task(sync_with_retries, item)
+    return {"opportunity": item}
+
+
+@router.post("/admin/opportunities/resync")
+def resync_opportunities(user: dict = Depends(admin_user)):
+    table = boto3.resource("dynamodb", region_name="us-east-1").Table(
+        "vl-opportunities"
+    )
+
+    scanned = 0
+    synced = 0
+    failed_ids = []
+    options = {"Limit": 25, "ConsistentRead": True}
+
+    while True:
+        response = table.scan(**options)
+
+        for item in response.get("Items", []):
+            scanned += 1
+            if sync_with_retries(item):
+                synced += 1
+            else:
+                failed_ids.append(item["opportunityId"])
+
+        next_key = response.get("LastEvaluatedKey")
+        if not next_key:
+            break
+        options["ExclusiveStartKey"] = next_key
+
     return {
-        "opportunity": {
-            **changes,
-            "opportunityId": opportunity_id,
-            "status": "open",
-        }
+        "scanned": scanned,
+        "synced": synced,
+        "failed": len(failed_ids),
+        "failedOpportunityIds": failed_ids,
     }
