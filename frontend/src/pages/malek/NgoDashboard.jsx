@@ -287,7 +287,7 @@ function Dashboard({ ngo }) {
                 <div className="list-row" key={item.opportunityId}>
                   <div className="list-row-main">
                     <div className="list-row-title">
-                      {item.title}
+                      <Link className="title-link" to={`/opportunities/${encodeURIComponent(item.opportunityId)}`} state={{ opportunity: item }}>{item.title}</Link>
                       {item.isCrisis && <CrisisPill />}
                       <StatusPill status={item.status} />
                     </div>

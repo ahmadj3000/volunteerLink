@@ -16,6 +16,7 @@ import Applications from './pages/ahmad/Applications'
 import Applicants from './pages/ahmad/Applicants'
 import Profile from './pages/ahmad/Profile'
 import Recommendations from './pages/tarek/Recommendations'
+import OpportunityDetail from './pages/tarek/OpportunityDetail'
 import { Icon } from './ui'
 import './App.css'
 
@@ -173,6 +174,9 @@ export default function App() {
 
           <Routes>
             <Route path="/" element={<Opportunities isVolunteer={isVolunteer} />} />
+            <Route path="/opportunities/:opportunityId" element={
+              <OpportunityDetail isVolunteer={isVolunteer} isNgo={isNgo} />
+            } />
             <Route path="/recommendations" element={
               restricted(isVolunteer, <Recommendations />)
             } />

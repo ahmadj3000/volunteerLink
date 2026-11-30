@@ -126,7 +126,9 @@ export default function Applications() {
             <div className="list-row" key={item.applicationId}>
               <div className="list-row-main">
                 <div className="list-row-title">
-                  {item.opportunityTitle}
+                  <Link className="title-link" to={`/opportunities/${encodeURIComponent(item.opportunityId)}`}>
+                    {item.opportunityTitle}
+                  </Link>
                   <StatusPill status={item.status} />
                 </div>
                 <div className="metas">

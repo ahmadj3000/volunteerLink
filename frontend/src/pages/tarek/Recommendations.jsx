@@ -102,7 +102,7 @@ export default function Recommendations() {
             className={`opp-card ${data.ranked && index === 0 ? 'best' : ''}`}
           >
             {data.ranked && index === 0 && <span className="ribbon">Best match</span>}
-            <h3>{item.title}</h3>
+            <h3><Link className="title-link" to={`/opportunities/${encodeURIComponent(item.opportunityId)}`} state={{ opportunity: item }}>{item.title}</Link></h3>
             {typeof item.score === 'number' && (
               <div className="row">
                 <MatchBadge score={item.score} big />

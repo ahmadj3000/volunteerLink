@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ngoApi } from '../../lib/ngo-api'
 import ApplyButton from '../ahmad/ApplyButton'
 import { formatDate } from '../../lib/format'
@@ -118,7 +119,7 @@ export default function Opportunities({ isVolunteer = false }) {
         {items.map((item) => (
           <article key={item.opportunityId} className={`opp-card ${item.isCrisis ? 'crisis' : ''}`}>
             {item.isCrisis && <CrisisPill />}
-            <h3>{item.title}</h3>
+            <h3><Link className="title-link" to={`/opportunities/${encodeURIComponent(item.opportunityId)}`} state={{ opportunity: item }}>{item.title}</Link></h3>
             <p className="desc">{item.description}</p>
             <div className="metas">
               <Meta icon="pin">{item.location}</Meta>

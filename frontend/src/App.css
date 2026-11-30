@@ -701,3 +701,53 @@ p[role="status"], div[role="status"] {
   .applicant .actions { grid-column: 1 / -1; flex-direction: row; }
   .list-row { flex-direction: column; }
 }
+
+/* ---------- opportunity detail ---------- */
+.title-link { color: inherit; text-decoration: none; }
+.title-link:hover { color: var(--green-700); text-decoration: underline; text-underline-offset: 3px; }
+.text-link { color: var(--green-700); font-weight: 600; font-size: 14px; text-decoration: none; }
+.text-link:hover { text-decoration: underline; }
+.icon.flip { transform: scaleX(-1); }
+.columns.detail { grid-template-columns: minmax(0, 1fr) 360px; }
+.detail-description { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.7; white-space: pre-wrap; max-width: 68ch; }
+.detail-side { position: sticky; top: 20px; display: grid; gap: 16px; }
+.detail-day { font-size: 24px; font-weight: 750; letter-spacing: -.5px; }
+.facts { display: grid; gap: 12px; }
+.fact { display: flex; gap: 12px; }
+.fact > .icon { color: var(--faint); margin-top: 2px; flex: 0 0 auto; }
+.fact-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.fact .fact-label { margin-bottom: 1px; }
+.fact-value { font-size: 14px; font-weight: 600; }
+.side-block { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.side-apply > button { width: 100%; }
+.count-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.count-grid div { background: #f3f5f3; border-radius: 10px; padding: 10px 6px; display: grid; gap: 2px; }
+.count-grid strong { font-size: 18px; }
+.count-grid span { font-size: 12px; color: var(--muted); text-transform: capitalize; }
+.match-summary { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 6px; }
+.match-summary p { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.match-summary strong { color: var(--ink); }
+.match-score { font-size: 44px; line-height: 1; font-weight: 750; letter-spacing: -1.5px; color: var(--green-700); }
+.skill-box { display: grid; gap: 14px; margin: 14px 0; padding: 14px; border-radius: 12px; background: #f6f8f6; }
+.skill-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+}
+.skill-chip.on { background: var(--green-700); color: #fff; }
+button.skill-chip.add {
+  background: #fff; color: var(--green-800); border: 1px dashed #9cc4ab; line-height: 1.2;
+}
+button.skill-chip.add:hover { background: var(--green-50); }
+.skill-box .small-text { display: block; margin-top: 8px; font-size: 12px; }
+.criteria { list-style: none; margin: 0 0 14px; padding: 14px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.criterion { display: grid; grid-template-columns: auto 1fr; gap: 12px; }
+.criterion strong { font-size: 14px; }
+.criterion p { margin: 2px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.criterion-mark { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; margin-top: 1px; }
+.criterion-mark.yes { background: var(--green-700); color: #fff; }
+.criterion-mark.no { background: var(--red-bg); color: var(--red); }
+.criterion-mark.unknown { background: #eef1ef; color: var(--faint); }
+@media (max-width: 1080px) {
+  .columns.detail { grid-template-columns: 1fr; }
+  .detail-side { position: static; order: -1; }
+}
