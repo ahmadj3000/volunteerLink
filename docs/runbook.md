@@ -857,6 +857,91 @@ link to the page. Lint + build pass; browser test pending (local `npm run dev`).
 - Confirmed the full opportunity displays 1 / 1 and disables Accept.
 - Reminder, expiry, and event-reminder verification remains with Ahmad.
 
+---
+
+## AI matching (Titan embeddings) — Tarek Kaadan — 2026-11-27
+
+Account: Volunteer — 170813308606. Region: us-east-1.
+Deployed by Ahmad (v3); verified by Tarek, 27 Nov 2026. Design and contracts: `docs/matching.md`.
+
+Matching runs inside the Volunteer ECS container (`backend/volunteer/matching/`), not a
+Lambda, and uses no OpenSearch. Ahmad's applicants code calls `rank_volunteers()` in-process.
+The Volunteer backend never reads NGO tables: it keeps its own copy, `vl-opportunity-index`,
+filled by the NGO backend through `PUT /internal/opportunities/{id}` (option a: STS + SigV4).
+
+### Resources
+- **Bedrock:** `amazon.titan-embed-text-v2:0`, on-demand, 512 dims, `normalize: true`.
+  SCP `OnlyTitanEmbeddingModels` allows only `amazon.titan-embed-*`.
+- **DynamoDB** (on-demand, AWS-owned key):
+  - `vl-opportunity-index`: PK `opportunityId` (S)
+  - `vl-volunteer-embeddings`: PK `volunteerId` (S)
+- **Task role** `vl-volunteer-task-role`, inline policy `vl-matching-access`:
+  - `bedrock:InvokeModel` on the Titan v2 ARN only
+  - `GetItem`/`BatchGetItem` on `vl-volunteers`
+  - `GetItem`/`BatchGetItem`/`PutItem` on `vl-volunteer-embeddings`
+  - `GetItem`/`PutItem`/`UpdateItem`/`Scan` on `vl-opportunity-index`
+- **ECS:** task definition `vl-volunteer-api:5`, image `vl-volunteer-api:v3`. Env:
+  - `BEDROCK_MODEL_ID=amazon.titan-embed-text-v2:0`
+  - `EMBED_DIMENSIONS=512`
+  - `OPPORTUNITY_INDEX_TABLE=vl-opportunity-index`
+  - `VOLUNTEER_EMBEDDINGS_TABLE=vl-volunteer-embeddings`
+  - `NGO_BACKEND_CALLER_ARN` (unchanged)
+  - Rollback: `vl-volunteer-api:4`.
+- **API `57bc1lggo1`:**
+  - `GET /me/recommendations`: JWT `cognito-jwt` (`vp1hbm`) → `qlzy375` (strips `x-vl-caller-arn`)
+  - `PUT /internal/opportunities/{opportunityId}`: AWS_IAM → `x4f0r37` (overwrites
+    `x-vl-caller-arn` with `$context.identity.userArn`)
+  - `vl-volunteer-internal-api-caller` policy `invoke-internal-application-routes` includes
+    `57bc1lggo1/*/PUT/internal/opportunities/*`
+
+### Verification (27 Nov 2026)
+- **Local:** `cd backend/volunteer && python -m pytest` → 185 passed.
+- **Titan from the account:** model ACTIVE / AUTHORIZED. A test `invoke-model` returned 512
+  numbers with length 1.0.
+- **Deployed config checked (read-only):**
+  - service on `:5`, rollout COMPLETED, 1/1 running
+  - env vars present
+  - both tables ACTIVE
+  - policy, routes, authorizer, header mappings and caller-role invoke match the spec
+- **Live HTTP:**
+  - `GET /me/recommendations` with no token → 401; with a garbage token → 401 (API Gateway)
+  - unsigned `PUT /internal/opportunities/x` → 403 (API Gateway)
+  - `PUT` SigV4-signed by an SSO admin → 403 `{"detail":"Forbidden."}` from the container.
+    The log shows `internal route refused: caller '…AWSReservedSSO_AdministratorAccess…'`, and
+    nothing was written to `vl-opportunity-index`.
+- **Logs:** `/ecs/vl-volunteer-api` since the v3 start shows no `matching:` errors or tracebacks.
+
+### Verification with the NGO sync live (28 Nov 2026)
+Malek deployed the NGO sync as `vl-ngo-api:3`. The first resync scanned 6 rows, synced 6 and
+failed 0. Create, edit and close then synced on their own, and a closed opportunity dropped out
+of recommendations. The Recommendations page at `/#/recommendations` shows ranked results.
+
+Checked read-only from the Volunteer account:
+- **`vl-opportunity-index`:** 7 rows (the 6 from the resync, plus one created afterwards that
+  synced on its own).
+  - Each row's `opportunityId`, `status` and `updatedAt` match `vl-opportunities` in the NGO
+    account exactly (3 open, 4 closed).
+  - Every row has a vector: `amazon.titan-embed-text-v2:0`, 512 dimensions, length 1.0000,
+    plus `sourceTextHash` and `embeddedAt`.
+  - An edited row (`7fa948a7…`) was re-embedded at the time of its edit; `9375ab70…` was
+    closed and kept its vector, because its text didn't change.
+- **`vl-volunteer-embeddings`:** 1 row, from the lazy embed on a volunteer's first
+  `GET /me/recommendations` (512 dimensions, length 1.0000). This shows the volunteer-token path
+  returned results.
+- **Logs:** `/ecs/vl-volunteer-api`, last 3 h: no `ERROR`, `Traceback`, `unavailable` or
+  `refused` lines.
+- **Not checked by me:** an NGO-token `GET /me/recommendations` → 403. The tests cover this
+  (`require_volunteer`).
+
+### Cleanup (after the presentations)
+1. Remove both routes, and remove `…/PUT/internal/opportunities/*` from the caller role's policy.
+2. Delete inline policy `vl-matching-access` from `vl-volunteer-task-role`.
+3. Delete tables `vl-opportunity-index` and `vl-volunteer-embeddings`. Both can be rebuilt
+   (resync and lazy embedding).
+4. Bedrock is pay-per-call: nothing to delete. Rolling back to `:4` alone also disables matching.
+
+---
+
 ## NGO matching sync integration — Malek — 2026-11-28
 
 - Branch: malek-ahmad-FINAL-integration-copy.
@@ -873,4 +958,4 @@ link to the page. Lint + build pass; browser test pending (local `npm run dev`).
 - Verified automatic create/edit sync without manual resync.
 - Verified closing Capacity limit test removed it from recommendations.
 - Validation: NGO 54 tests passed; Volunteer 185 tests passed; frontend lint and production build passed.
-- Tarek still needs to confirm the index rows and stored AI vectors.
+- Index rows and stored AI vectors confirmed by Tarek on 28 Nov (see "AI matching" above).
