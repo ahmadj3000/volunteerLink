@@ -6,10 +6,20 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Empty, Loading, Notice, StatusBadge } from '@/components/bits'
+import { Empty, Loading, MatchScore, Notice, StatusBadge } from '@/components/bits'
 import { PageHeader } from '@/components/page-header'
 import { initials } from '@/lib/format'
 import { ngoApi } from '../../lib/ngo-api'
+
+// Best AI match first (Ahmad's ranking, backend/volunteer/internal.py). Applicants without
+// a score keep the server's newest-first order after them; Array.sort is stable.
+function byMatch(items) {
+  return [...items].sort((a, b) => {
+    const sa = typeof a.score === 'number' ? a.score : -Infinity
+    const sb = typeof b.score === 'number' ? b.score : -Infinity
+    return sb - sa
+  })
+}
 
 function mergeItems(previous, incoming, key) {
   return [...new Map(
@@ -38,7 +48,7 @@ function ApplicantList({ opportunityId }) {
     )
       .then((data) => {
         if (!active) return
-        setItems(data.items)
+        setItems(byMatch(data.items))
         setCursor(data.nextCursor ?? null)
         setCapacity(data.capacity)
         setAcceptedCount(data.acceptedCount)
@@ -77,9 +87,9 @@ function ApplicantList({ opportunityId }) {
 
       if (current !== version.current) return
 
-      setItems((previous) => more
+      setItems((previous) => byMatch(more
         ? mergeItems(previous, data.items, 'applicationId')
-        : data.items)
+        : data.items))
       setCursor(data.nextCursor ?? null)
       setCapacity(data.capacity)
       setAcceptedCount(data.acceptedCount)
@@ -155,6 +165,12 @@ function ApplicantList({ opportunityId }) {
         </Button>
       </div>
 
+      {!loading && items.some((item) => typeof item.score === 'number') && (
+        <p className="text-sm text-muted-foreground">
+          Sorted by AI match score. Applicants without a profile appear last.
+        </p>
+      )}
+
       {loading && <Loading>Loading applicants…</Loading>}
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -179,6 +195,7 @@ function ApplicantList({ opportunityId }) {
             <div className="grid gap-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="leading-tight font-medium tracking-[-0.005em]">{item.fullName || 'Volunteer'}</p>
+                <MatchScore value={item.score} />
                 <StatusBadge status={item.status} />
               </div>
               <p className="text-sm leading-snug text-muted-foreground">

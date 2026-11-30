@@ -1,7 +1,8 @@
 """Internal routes for the NGO backend only (never the browser). Owned by Ahmad.
 
 GET  /internal/opportunities/{opportunityId}/applications?cursor=
-     Applicants for one opportunity, newest first, with profile fields,
+     Applicants for one opportunity with profile fields and a match score,
+     best match first (within the page of PAGE_SIZE, newest-first pages),
      plus how many slots are already filled.
 POST /internal/applications/{applicationId}/decision
      {"decision": "accepted"|"rejected", "ngoId", "capacity", "decidedBy"}
@@ -29,6 +30,7 @@ from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 import applications as apps
+from matching import rank_volunteers
 
 CALLER_HEADER = "x-vl-caller-arn"
 DECISIONS = {"accepted", "rejected"}
@@ -120,13 +122,22 @@ def list_applicants(opportunity_id: str, cursor: str | None = None):
     items = result.get("Items", [])
     profiles = load_profiles([i["volunteerId"] for i in items])
 
+    # Tarek's ranking (docs/matching.md 5.1). Never raises: if Bedrock or the
+    # index is unavailable everyone comes back with score None, original order.
+    ranking = rank_volunteers(opportunity_id, [i["volunteerId"] for i in items])
+    scores = {r["volunteerId"]: r["score"] for r in ranking}
+    order = {r["volunteerId"]: n for n, r in enumerate(ranking)}
+
     out = []
     for item in items:
         row = apps.to_public(item)
         profile = profiles.get(item["volunteerId"], {})
         row.update({f: profile.get(f) for f in PROFILE_FIELDS})
-        row["score"] = None  # filled in once Tarek's ranking is integrated
+        score = scores.get(item["volunteerId"])
+        row["score"] = round(float(score), 4) if score is not None else None
         out.append(row)
+    # stable sort: scored best-first, unscored keep newest-first at the end
+    out.sort(key=lambda r: order.get(r["volunteerId"], len(order)))
     return {
         "opportunityId": opportunity_id,
         "acceptedCount": accepted_count(opportunity_id),
