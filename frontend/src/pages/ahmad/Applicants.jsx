@@ -7,6 +7,22 @@ function mergeItems(previous, incoming, key) {
   ).values()]
 }
 
+// Best AI match first; applicants without a score keep the server's order
+// (newest first) after them. Array.sort is stable, so ties keep their order.
+function byMatch(items) {
+  return [...items].sort((a, b) => {
+    const sa = typeof a.score === 'number' ? a.score : -Infinity
+    const sb = typeof b.score === 'number' ? b.score : -Infinity
+    return sb - sa
+  })
+}
+
+function matchLabel(score) {
+  return typeof score === 'number'
+    ? `${score.toFixed(2)} match`
+    : 'Not ranked yet'
+}
+
 function ApplicantList({ opportunityId }) {
   const [items, setItems] = useState([])
   const [cursor, setCursor] = useState(null)
@@ -28,7 +44,7 @@ function ApplicantList({ opportunityId }) {
     )
       .then((data) => {
         if (!active) return
-        setItems(data.items)
+        setItems(byMatch(data.items))
         setCursor(data.nextCursor ?? null)
         setCapacity(data.capacity)
         setAcceptedCount(data.acceptedCount)
@@ -67,9 +83,9 @@ function ApplicantList({ opportunityId }) {
 
       if (current !== version.current) return
 
-      setItems((previous) => more
+      setItems((previous) => byMatch(more
         ? mergeItems(previous, data.items, 'applicationId')
-        : data.items)
+        : data.items))
       setCursor(data.nextCursor ?? null)
       setCapacity(data.capacity)
       setAcceptedCount(data.acceptedCount)
@@ -145,6 +161,13 @@ function ApplicantList({ opportunityId }) {
         <p>Accepted: {acceptedCount} / {capacity}</p>
       )}
 
+      {!loading && items.length > 0 && (
+        <p>
+          Sorted by AI match score (Titan embeddings of the profile vs. the
+          opportunity). Applicants without a profile appear last.
+        </p>
+      )}
+
       {loading && <p role="status">Loading applicants…</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
@@ -166,7 +189,21 @@ function ApplicantList({ opportunityId }) {
             paddingTop: 16,
           }}
         >
-          <h3>{item.fullName || 'Volunteer'}</h3>
+          <h3>
+            {item.fullName || 'Volunteer'}{' '}
+            <span
+              style={{
+                fontSize: '0.8em',
+                fontWeight: 500,
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: typeof item.score === 'number' ? '#e3f1e8' : '#eef0ef',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {matchLabel(item.score)}
+            </span>
+          </h3>
           <p>Location: {item.location || 'Not provided'}</p>
           <p>
             Skills: {item.skills?.length

@@ -113,6 +113,9 @@ def db(monkeypatch):
     monkeypatch.setattr(applications, "applications_table", lambda: d.apps)
     monkeypatch.setattr(applications, "volunteers_table", lambda: d.vols)
     monkeypatch.setattr(internal, "slots_table", lambda: d.slots)
+    # default: matching unavailable -> unranked, original order (real contract)
+    monkeypatch.setattr(internal, "rank_volunteers",
+                        lambda opp, ids: [{"volunteerId": v, "score": None} for v in ids])
     for n in range(1, 4):
         d.vols.items[f"vol-{n}"] = {"volunteerId": f"vol-{n}", "fullName": f"Vol {n}",
                                     "location": "Beirut", "skills": ["first aid"], "bio": "private-ish"}
@@ -161,6 +164,30 @@ def test_list_applicants_with_profiles_newest_first(db):
     first = body["items"][0]
     assert first["fullName"] == "Vol 3" and first["skills"] == ["first aid"] and first["score"] is None
     assert "bio" not in first and "ngoContactEmail" not in first   # only the agreed fields
+
+
+def test_list_applicants_ranked_best_match_first(db, monkeypatch):
+    calls = []
+
+    def fake_rank(opp, ids):
+        calls.append((opp, ids))
+        return [{"volunteerId": "vol-1", "score": 0.8123456},
+                {"volunteerId": "vol-3", "score": 0.61},
+                {"volunteerId": "vol-2", "score": None}]   # no vector -> last
+
+    monkeypatch.setattr(internal, "rank_volunteers", fake_rank)
+    body = client.get("/internal/opportunities/opp-1/applications", headers=HEADERS).json()
+    assert calls == [("opp-1", ["vol-3", "vol-2", "vol-1"])]          # the page's ids, newest first
+    assert [(i["volunteerId"], i["score"]) for i in body["items"]] == [
+        ("vol-1", 0.8123), ("vol-3", 0.61), ("vol-2", None)]
+
+
+def test_list_applicants_ranking_down_keeps_newest_first(db, monkeypatch):
+    monkeypatch.setattr(internal, "rank_volunteers",
+                        lambda opp, ids: [{"volunteerId": v, "score": None} for v in ids])
+    body = client.get("/internal/opportunities/opp-1/applications", headers=HEADERS).json()
+    assert [(i["volunteerId"], i["score"]) for i in body["items"]] == [
+        ("vol-3", None), ("vol-2", None), ("vol-1", None)]
 
 
 def test_list_paginates_and_retries_unprocessed_keys(db, monkeypatch):
