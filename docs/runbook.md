@@ -959,3 +959,44 @@ Checked read-only from the Volunteer account:
 - Verified closing Capacity limit test removed it from recommendations.
 - Validation: NGO 54 tests passed; Volunteer 185 tests passed; frontend lint and production build passed.
 - Index rows and stored AI vectors confirmed by Tarek on 28 Nov (see "AI matching" above).
+
+---
+
+## Availability rule deploy and frontend redeploy — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer — 170813308606. Region: us-east-1. Code: `main` after PR #6.
+
+### What changed
+- **Availability rule** (`backend/volunteer/matching/`):
+  - Each opportunity's start time, converted to Beirut time, becomes an `Availability` line in its embedding text: `weekdays` or `weekends`, plus `evenings` from 17:00.
+  - When that slot is outside what the volunteer chose, the score is multiplied by `AVAILABILITY_MISMATCH = 0.85`. `emergency` is ignored.
+  - This applies to both `GET /me/recommendations` and applicant ranking.
+- **Applicant ranking** (Ahmad, 602e84a) was already live as `vl-volunteer-api:v4-ranking` (task definition `:6`, 30 Nov). It is unchanged in this deploy.
+
+### Volunteer backend
+- Image `vl-volunteer-api:v5-availability`, built locally from `backend/volunteer`:
+  `docker build --platform linux/amd64 --provenance=false`.
+- ECR push: `docker login` failed again with "The stub received bad data". I used a temporary `DOCKER_CONFIG` whose `config.json` held the ECR auth directly, and deleted it after the push.
+- Task definition `vl-volunteer-api:7`: a copy of `:6` with only the image changed (same env, roles and size).
+- Service `vl-volunteer-api-service` on `:7`: rollout COMPLETED, 1/1 running.
+- **Rollback:** `vl-volunteer-api:6`.
+
+### Frontend
+- Built with `VITE_NGO_API_URL` and `VITE_VOLUNTEER_API_URL`.
+- Synced to `vl-frontend-281780646139-us-east-1-an`: `assets/` immutable, `index.html` no-cache.
+- CloudFront `E9RPPZQ6B75BA` invalidation `/*` completed.
+- Live bundle: `index-BGjmCxok.js`. It includes the NGO dashboard Applications / Pending review / Places filled stats and the Best-matched applicants card.
+
+### Verification (1 Dec 2026)
+- No token: `/me/profile` → 401, `/me/recommendations` → 401.
+- Logs: real requests return 200 with no errors.
+- Signed-in volunteer (availability `weekends`), `GET /me/recommendations`. I recomputed each score from the stored vectors in `vl-volunteer-embeddings` and `vl-opportunity-index`:
+
+  | Opportunity | Start (Beirut) | Fits | Raw cosine | Expected | API |
+  |---|---|---|---|---|---|
+  | First aid matching test updated | Thu 22:15 | no | 0.7289 | ×0.85 = 0.6196 | 0.6196 |
+  | Application flow test | Sat 13:22 | yes | 0.2907 | 0.2907 | 0.2907 |
+
+- Both opportunity vectors' `sourceTextHash` matches the new text, which includes the Availability line.
+- Tests: Volunteer 213 passed, NGO 54 passed, frontend lint and build OK.
+- Not checked live: the NGO dashboard with an NGO account.
