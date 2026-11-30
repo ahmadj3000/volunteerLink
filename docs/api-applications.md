@@ -89,9 +89,12 @@ The signed-in volunteer's applications, newest first.
 ## NGO API: browser routes (approved NGO that owns the opportunity)
 
 ### GET /ngo/opportunities/{opportunityId}/applicants?cursor=
-Applicants for one of the caller's opportunities. Ranked by match score
-once Tarek's ranking is integrated. Until then, `score` is `null` and the
-order is newest first.
+Applicants for one of the caller's opportunities, best match first.
+`score` is the cosine similarity (0–1, 4 decimals) between the volunteer's
+profile embedding and the opportunity's (Titan v2). Applicants without a
+vector (no profile, Bedrock down) get `score: null` and come last, newest
+first. Ranking is within each page of 20; the browser re-sorts after
+"Load more".
 
 `200` →
 ```json
@@ -158,7 +161,8 @@ caller (`$context.identity.userArn`); the backend accepts only the expected valu
   { "opportunityId": "...", "acceptedCount": 3,
     "items": [<Application> + fullName, location, skills, availability, score], "nextCursor": null }
   ```
-  Newest first; `score` is `null` until ranking is integrated. The NGO backend
+  Best match first (`rank_volunteers`, docs/matching.md 5.1), unscored last in
+  newest-first order; never fails because of matching. The NGO backend
   adds `capacity` from its own opportunity record for the browser response.
 - `POST /internal/applications/{applicationId}/decision` with
   `{ "decision": "accepted" | "rejected", "ngoId", "capacity", "decidedBy" }`
