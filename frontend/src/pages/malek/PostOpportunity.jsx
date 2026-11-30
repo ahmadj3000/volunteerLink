@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ngoApi } from '../../lib/ngo-api'
+import { Icon } from '../../ui'
 
 const initialForm = {
   title: '',
@@ -18,7 +19,7 @@ function localDate(value) {
   return shifted.toISOString().slice(0, 16)
 }
 
-export default function PostOpportunity({ opportunity = null, onSaved, onCancel }) {
+export default function PostOpportunity({ opportunity = null, onSaved, onCancel, onCreated }) {
   const editing = Boolean(opportunity)
   const [form, setForm] = useState(() => opportunity ? {
     title: opportunity.title,
@@ -90,6 +91,7 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
       } else {
         setCreated(data.opportunity)
         setForm(initialForm)
+        onCreated?.(data.opportunity)
       }
     } catch (error) {
       setError(error.message)
@@ -99,31 +101,42 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
   }
 
   return (
-    <section style={{ borderTop: '1px solid #ddd', marginTop: 24, paddingTop: 20 }}>
-      <h3>{editing ? 'Edit opportunity' : 'Post an opportunity'}</h3>
-      <p>Dates use your device’s local time and are stored in UTC.</p>
-      <form onSubmit={submit} style={{ display: 'grid', gap: '1rem', maxWidth: 600 }}>
-        <fieldset disabled={busy} style={{ border: 0, padding: 0, display: 'grid', gap: '1rem' }}>
-          <label>
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>{editing ? `Edit “${opportunity.title}”` : 'Post an opportunity'}</h2>
+          <p>Dates use your device’s local time and are stored in UTC.</p>
+        </div>
+        {onCancel && (
+          <button type="button" className="ghost small" onClick={onCancel} disabled={busy}>
+            <Icon name="x" size={14} /> {editing ? 'Cancel editing' : 'Close'}
+          </button>
+        )}
+      </div>
+
+      <form className="form" onSubmit={submit}>
+        <fieldset disabled={busy} className="form-grid">
+          <label className="span-2">
             Title
             <input name="title" value={form.title} onChange={change}
-              minLength={2} maxLength={160} required />
+              minLength={2} maxLength={160} required
+              placeholder="e.g. First aid station during the winter storm" />
           </label>
-          <label>
+          <label className="span-2">
             Description
             <textarea name="description" value={form.description} onChange={change}
-              minLength={10} maxLength={4000} rows={5} required
-              style={{ display: 'block', width: '100%' }} />
+              minLength={10} maxLength={4000} rows={4} required
+              placeholder="What volunteers will do, where to meet, what to bring" />
           </label>
           <label>
             Location in Lebanon
             <input name="location" value={form.location} onChange={change}
-              minLength={2} maxLength={160} required />
+              minLength={2} maxLength={160} required placeholder="e.g. Karantina, Beirut" />
           </label>
           <label>
-            Required skills, separated by commas
-            <input name="skills" value={form.skills} onChange={change}
-              placeholder="first aid, driving" maxLength={2429} />
+            Volunteer capacity
+            <input type="number" name="capacity" min={1} max={10000} step={1}
+              value={form.capacity} onChange={change} required />
           </label>
           <label>
             Start
@@ -135,30 +148,31 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
             <input type="datetime-local" name="endAt"
               value={form.endAt} onChange={change} required />
           </label>
-          <label>
-            Volunteer capacity
-            <input type="number" name="capacity" min={1} max={10000} step={1}
-              value={form.capacity} onChange={change} required />
+          <label className="span-2">
+            Required skills
+            <input name="skills" value={form.skills} onChange={change}
+              placeholder="first aid, arabic, logistics" maxLength={2429} />
+            <span className="hint">Separate skills with commas. They drive the AI matching.</span>
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <label className="check crisis-toggle span-2">
             <input type="checkbox" name="isCrisis" checked={form.isCrisis}
-              onChange={change} style={{ width: 'auto' }} />
+              onChange={change} />
             Urgent crisis-response opportunity
           </label>
-          <button type="submit">
-            {busy ? 'Saving…' : editing ? 'Save changes' : 'Post opportunity'}
-          </button>
-          {editing && (
-            <button type="button" onClick={onCancel}>Cancel editing</button>
-          )}
+          <div className="form-actions span-2">
+            <button type="submit">
+              <Icon name={editing ? 'check' : 'plus'} size={16} />
+              {busy ? 'Saving…' : editing ? 'Save changes' : 'Post opportunity'}
+            </button>
+          </div>
         </fieldset>
       </form>
+
       {error && <p role="alert">{error}</p>}
       {created && (
-        <div role="status">
-          <p><strong>Posted successfully: {created.title}</strong></p>
-          <p>Opportunity ID: {created.opportunityId}</p>
-        </div>
+        <p role="status">
+          <strong>Posted: {created.title}.</strong> It’s now visible to volunteers.
+        </p>
       )}
     </section>
   )

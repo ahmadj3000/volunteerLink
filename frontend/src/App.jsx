@@ -16,6 +16,7 @@ import Applications from './pages/ahmad/Applications'
 import Applicants from './pages/ahmad/Applicants'
 import Profile from './pages/ahmad/Profile'
 import Recommendations from './pages/tarek/Recommendations'
+import { Icon } from './ui'
 import './App.css'
 
 export default function App() {
@@ -88,10 +89,7 @@ export default function App() {
 
   if (!session) {
     return (
-      <div className="login-layout">
-        {error && <p role="alert">{error}</p>}
-        <LoginScreen />
-      </div>
+      <LoginScreen sessionError={error} />
     )
   }
 
@@ -107,58 +105,66 @@ export default function App() {
     return allowed ? page : <Navigate to="/" replace />
   }
 
+  const role = isAdmin ? 'admin' : isNgo ? 'NGO' : isVolunteer ? 'volunteer' : 'no role yet'
+  const home = isNgo ? '/ngo' : isAdmin ? '/admin' : '/'
+
   return (
     <HashRouter>
       <div className="app-shell">
         <aside className="sidebar">
-          <NavLink className="brand" to="/">VolunteerLink<span>LEBANON</span></NavLink>
-          <p className="sidebar-caption">Small actions. Shared impact.</p>
+          <NavLink className="brand" to={home}>
+            <span className="brand-mark">VL</span>
+            <span>
+              <span className="brand-name">VolunteerLink</span>
+              <span className="brand-sub">Lebanon</span>
+            </span>
+          </NavLink>
 
           <nav aria-label="Main navigation">
-            <NavLink to="/" end>Explore opportunities</NavLink>
-            {isVolunteer && (
-              <>
-                <NavLink to="/recommendations">Recommended for you</NavLink>
-                <NavLink to="/applications">My applications</NavLink>
-                <NavLink to="/profile">My profile</NavLink>
-              </>
-            )}
             {isNgo && (
               <>
-                <NavLink to="/ngo">NGO dashboard</NavLink>
-                <NavLink to="/applicants">Review applicants</NavLink>
+                <span className="nav-section">NGO workspace</span>
+                <NavLink to="/ngo"><Icon name="dashboard" />NGO dashboard</NavLink>
+                <NavLink to="/applicants"><Icon name="users" />Review applicants</NavLink>
               </>
             )}
-            {isAdmin && <NavLink to="/admin">NGO approvals</NavLink>}
+            {isAdmin && (
+              <>
+                <span className="nav-section">Administration</span>
+                <NavLink to="/admin"><Icon name="shield" />NGO approvals</NavLink>
+              </>
+            )}
+            {isVolunteer && <span className="nav-section">Volunteer</span>}
+            {!isVolunteer && <span className="nav-section">Browse</span>}
+            <NavLink to="/" end><Icon name="compass" />Explore opportunities</NavLink>
+            {isVolunteer && (
+              <>
+                <NavLink to="/recommendations"><Icon name="sparkles" />Recommended for you</NavLink>
+                <NavLink to="/applications"><Icon name="file" />My applications</NavLink>
+                <NavLink to="/profile"><Icon name="user" />My profile</NavLink>
+              </>
+            )}
           </nav>
 
           <div className="sidebar-footer">
-            <span className="eyebrow">YOUR ACCOUNT</span>
-            <p className="account-email">{String(email)}</p>
-            <span className="badge">
-              {groups.length ? groups.join(' · ') : 'No role assigned'}
-            </span>
-            <button className="secondary" onClick={logout} disabled={busy}>
+            <div className="account">
+              <span className="avatar">{String(email).slice(0, 1).toUpperCase()}</span>
+              <span style={{ minWidth: 0 }}>
+                <span className="account-email" title={String(email)}>{String(email)}</span>
+                <span className="account-role">{role}</span>
+              </span>
+            </div>
+            <button className="ghost small" onClick={logout} disabled={busy}>
+              <Icon name="logout" size={15} />
               {busy ? 'Signing out…' : 'Sign out'}
             </button>
           </div>
         </aside>
 
         <main className="workspace">
-          <header className="topbar">
-            <span>Community starts with you.</span>
-            <span className="badge">Lebanon</span>
-          </header>
-
-          <div className="hero">
-            <span className="eyebrow">TOGETHER, WE SHOW UP</span>
-            <h1>Your time can make<br />a difference.</h1>
-            <p>Connect with local NGOs. Put your skills into action.</p>
-          </div>
-
           {!groups.length && (
             <p className="notice">
-              You’re signed in. Your account has no application role yet.
+              You’re signed in, but your account has no role yet.
               Role-specific pages will appear once a role is assigned.
             </p>
           )}
@@ -166,7 +172,7 @@ export default function App() {
           {error && <p role="alert">{error}</p>}
 
           <Routes>
-          <Route path="/" element={<Opportunities isVolunteer={isVolunteer} />} />
+            <Route path="/" element={<Opportunities isVolunteer={isVolunteer} />} />
             <Route path="/recommendations" element={
               restricted(isVolunteer, <Recommendations />)
             } />

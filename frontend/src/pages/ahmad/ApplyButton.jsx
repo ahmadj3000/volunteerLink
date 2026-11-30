@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { volunteerApi } from '../../lib/volunteer-api'
+import { Icon } from '../../ui'
 
 export default function ApplyButton({ opportunity }) {
   const [expanded, setExpanded] = useState(false)
@@ -38,23 +39,22 @@ export default function ApplyButton({ opportunity }) {
 
   if (submitted) {
     return (
-      <div role="status">
-        <p>Application submitted. The NGO will review it.</p>
-        <Link to="/applications">View my applications</Link>
+      <div role="status" style={{ width: '100%' }}>
+        Application sent. <Link to="/applications">Track it in My applications</Link>
       </div>
     )
   }
 
   if (!expanded) {
     return (
-      <button type="button" onClick={() => setExpanded(true)}>
-        Apply
+      <button type="button" className="small" onClick={() => setExpanded(true)}>
+        Apply <Icon name="arrow" size={14} />
       </button>
     )
   }
 
   return (
-    <form onSubmit={apply} style={{ maxWidth: 600, marginTop: 16 }}>
+    <form className="form" onSubmit={apply} style={{ width: '100%', gap: 10 }}>
       <label>
         Message to the NGO (optional)
         <textarea
@@ -63,11 +63,12 @@ export default function ApplyButton({ opportunity }) {
           maxLength={500}
           rows={3}
           disabled={busy}
-          style={{ display: 'block', width: '100%' }}
+          placeholder="Why you're a good fit, when you can arrive…"
+          style={{ minHeight: 80 }}
         />
+        <span className="hint">{message.length}/500 characters</span>
       </label>
 
-      <p>{message.length}/500 characters</p>
       {error && (
         <p role="alert">
           {error}
@@ -77,13 +78,14 @@ export default function ApplyButton({ opportunity }) {
         </p>
       )}
 
-      <button type="submit" disabled={busy}>
+      <div className="form-actions">
+      <button type="submit" className="small" disabled={busy}>
         {busy ? 'Submitting…' : 'Submit application'}
       </button>
 
       <button
         type="button"
-        className="secondary"
+        className="ghost small"
         disabled={busy}
         onClick={() => {
           setExpanded(false)
@@ -92,6 +94,7 @@ export default function ApplyButton({ opportunity }) {
       >
         Cancel
       </button>
+      </div>
     </form>
   )
 }

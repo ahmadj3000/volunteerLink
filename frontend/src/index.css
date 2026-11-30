@@ -1,9 +1,29 @@
 :root {
-  font-family: Inter, system-ui, sans-serif;
-  color: #183b32;
-  background: #f3f6f2;
+  --green-900: #123d2f;
+  --green-800: #17513d;
+  --green-700: #1f6249;
+  --green-600: #2a7558;
+  --green-100: #e4f0e8;
+  --green-50: #f1f7f3;
+  --ink: #16322a;
+  --muted: #5f7068;
+  --faint: #8a9a92;
+  --line: #e2e8e3;
+  --bg: #f4f6f3;
+  --card: #ffffff;
+  --amber: #8a5a00;
+  --amber-bg: #fdf3dc;
+  --red: #b42318;
+  --red-bg: #fdeceb;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(18, 61, 47, .05), 0 6px 24px rgba(18, 61, 47, .05);
+
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -17,6 +37,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ngoApi } from '../../lib/ngo-api'
+import { formatDate } from '../../lib/format'
+import {
+  Avatar, EmptyState, Icon, MatchBadge, MatchBar, Meta, PageHeader,
+  StatusPill, Tag,
+} from '../../ui'
 
 function mergeItems(previous, incoming, key) {
   return [...new Map(
@@ -15,12 +21,6 @@ function byMatch(items) {
     const sb = typeof b.score === 'number' ? b.score : -Infinity
     return sb - sa
   })
-}
-
-function matchLabel(score) {
-  return typeof score === 'number'
-    ? `${score.toFixed(2)} match`
-    : 'Not ranked yet'
 }
 
 function ApplicantList({ opportunityId }) {
@@ -146,125 +146,114 @@ function ApplicantList({ opportunityId }) {
 
   const locked = loading || Boolean(deciding)
   const full = acceptedCount >= capacity
+  const pct = capacity ? Math.min(100, Math.round((acceptedCount / capacity) * 100)) : 0
+  const pendingCount = items.filter((item) => item.status === 'pending').length
 
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={locked}
-      >
-        Refresh applicants
-      </button>
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Applicants</h2>
+          <p>Sorted by AI match score (Titan embeddings of the profile vs. the opportunity). Applicants without a profile appear last.</p>
+        </div>
+        <button type="button" className="ghost small" onClick={() => load()} disabled={locked}>
+          <Icon name="refresh" size={14} /> Refresh
+        </button>
+      </div>
 
       {!loading && (
-        <p>Accepted: {acceptedCount} / {capacity}</p>
+        <div className="capacity" style={{ marginBottom: 16 }}>
+          <span className="capacity-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+          <span className={full ? 'full' : ''}>
+            {acceptedCount} / {capacity} places filled{full ? ' — full' : ''}
+          </span>
+          <span>· {pendingCount} pending on this page</span>
+        </div>
       )}
 
-      {!loading && items.length > 0 && (
-        <p>
-          Sorted by AI match score (Titan embeddings of the profile vs. the
-          opportunity). Applicants without a profile appear last.
-        </p>
-      )}
-
-      {loading && <p role="status">Loading applicants…</p>}
+      {loading && <p className="muted">Loading applicants…</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
 
       {!loading && !error && items.length === 0 && (
-        <p>
-          {cursor
-            ? 'No applicants on this page. Choose Load more.'
-            : 'No applications yet for this opportunity.'}
-        </p>
+        <EmptyState icon="users" title={cursor ? 'No applicants on this page' : 'No applications yet'}>
+          {cursor ? 'Choose “Load more applicants”.' : 'Applicants appear here as volunteers apply.'}
+        </EmptyState>
       )}
 
-      {items.map((item) => (
-        <article
-          key={item.applicationId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
-        >
-          <h3>
-            {item.fullName || 'Volunteer'}{' '}
-            <span
-              style={{
-                fontSize: '0.8em',
-                fontWeight: 500,
-                padding: '2px 8px',
-                borderRadius: 999,
-                background: typeof item.score === 'number' ? '#e3f1e8' : '#eef0ef',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {matchLabel(item.score)}
-            </span>
-          </h3>
-          <p>Location: {item.location || 'Not provided'}</p>
-          <p>
-            Skills: {item.skills?.length
-              ? item.skills.join(', ')
-              : 'Not provided'}
-          </p>
-          <p>
-            Availability: {item.availability?.length
-              ? item.availability.join(', ')
-              : 'Not provided'}
-          </p>
-
-          {item.message && (
-            <p style={{ whiteSpace: 'pre-wrap' }}>{item.message}</p>
-          )}
-
-          <p><strong>Status: {item.status}</strong></p>
-          <p>Applied: {new Date(item.appliedAt).toLocaleString()}</p>
-
-          {item.status === 'pending' && (
-            <div>
-              <button
-                type="button"
-                disabled={locked || full}
-                onClick={() => decide(item.applicationId, 'accepted')}
-              >
-                {deciding === item.applicationId ? 'Saving…' : 'Accept'}
-              </button>
-
-              <button
-                type="button"
-                className="secondary"
-                disabled={locked}
-                onClick={() => decide(item.applicationId, 'rejected')}
-              >
-                Reject
-              </button>
-
-              {full && <p>All places are filled.</p>}
+      <div className="stack">
+        {items.map((item, index) => (
+          <article
+            key={item.applicationId}
+            className={`applicant ${index === 0 && typeof item.score === 'number' ? 'top' : ''}`}
+          >
+            <Avatar name={item.fullName} />
+            <div className="body">
+              <h3>
+                {item.fullName || 'Volunteer'}
+                <MatchBadge score={item.score} />
+                <MatchBar score={item.score} />
+              </h3>
+              <div className="metas">
+                <Meta icon="pin">{item.location || 'Location not provided'}</Meta>
+                <Meta icon="calendar">
+                  {item.availability?.length ? item.availability.join(', ') : 'Availability not provided'}
+                </Meta>
+                <Meta icon="file">Applied {formatDate(item.appliedAt)}</Meta>
+              </div>
+              {item.skills?.length > 0 && (
+                <div className="tags">
+                  {item.skills.map((skill) => <Tag key={skill}>{skill}</Tag>)}
+                </div>
+              )}
+              {item.message && <p className="message">{item.message}</p>}
             </div>
-          )}
-        </article>
-      ))}
+            <div className="actions">
+              <StatusPill status={item.status} />
+              {item.status === 'pending' && (
+                <>
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={locked || full}
+                    onClick={() => decide(item.applicationId, 'accepted')}
+                  >
+                    <Icon name="check" size={14} />
+                    {deciding === item.applicationId ? 'Saving…' : 'Accept'}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger small"
+                    disabled={locked}
+                    onClick={() => decide(item.applicationId, 'rejected')}
+                  >
+                    <Icon name="x" size={14} /> Reject
+                  </button>
+                  {full && <span className="small-text">All places are filled.</span>}
+                </>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
 
       {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={locked}
-        >
-          Load more applicants
-        </button>
+        <div className="load-more">
+          <button type="button" className="secondary" onClick={() => load(true)} disabled={locked}>
+            Load more applicants
+          </button>
+        </div>
       )}
-    </div>
+    </section>
   )
 }
 
 export default function Applicants() {
   const [opportunities, setOpportunities] = useState([])
   const [cursor, setCursor] = useState(null)
-  const [selected, setSelected] = useState('')
+  const [params, setParams] = useSearchParams()
+  const selected = params.get('opp') || ''
+  const setSelected = (value) => setParams(value ? { opp: value } : {}, { replace: true })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const busy = useRef(false)
@@ -315,49 +304,53 @@ export default function Applicants() {
     }
   }
 
+  const current = opportunities.find((item) => item.opportunityId === selected)
+
   return (
-    <section className="panel">
-      <span className="eyebrow">NGO WORKSPACE</span>
-      <h2>Review applicants</h2>
-      <p>Select one of your opportunities to review its applications.</p>
+    <>
+      <PageHeader
+        eyebrow="NGO workspace"
+        title="Review applicants"
+        subtitle={current
+          ? `${current.title} · ${formatDate(current.startAt)}`
+          : 'Pick an opportunity to review its applicants, best match first.'}
+      />
 
       {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Loading opportunities…</p>}
 
-      <label>
-        Opportunity
-        <select
-          value={selected}
-          onChange={(event) => setSelected(event.target.value)}
-          disabled={loading}
-          style={{ display: 'block', maxWidth: '100%', marginBottom: 24 }}
-        >
-          <option value="">Choose an opportunity</option>
+      <section className="card">
+        <div className="card-head">
+          <h2>Your opportunities</h2>
+          {loading && <span className="small-text">Loading…</span>}
+        </div>
+        {!loading && !error && opportunities.length === 0 && (
+          <EmptyState icon="briefcase" title={cursor ? 'Nothing on this page' : 'No opportunities yet'}>
+            {cursor ? 'Choose “Load more”.' : 'Post one from the NGO dashboard first.'}
+          </EmptyState>
+        )}
+        <div className="opp-picker" role="group" aria-label="Opportunity">
           {opportunities.map((item) => (
-            <option key={item.opportunityId} value={item.opportunityId}>
-              {item.title} ({item.status})
-            </option>
+            <button
+              key={item.opportunityId}
+              type="button"
+              aria-pressed={item.opportunityId === selected}
+              onClick={() => setSelected(item.opportunityId)}
+            >
+              {item.title}
+              {item.status !== 'open' && <span className="small-text">({item.status})</span>}
+            </button>
           ))}
-        </select>
-      </label>
-
-      {!loading && !error && opportunities.length === 0 && (
-        <p>
-          {cursor
-            ? 'No opportunities on this page. Choose Load more.'
-            : 'Your organization has no opportunities yet.'}
-        </p>
-      )}
-
-      {cursor && (
-        <button type="button" onClick={loadMore} disabled={loading}>
-          Load more opportunities
-        </button>
-      )}
+          {cursor && (
+            <button type="button" className="ghost" onClick={loadMore} disabled={loading}>
+              Load more…
+            </button>
+          )}
+        </div>
+      </section>
 
       {selected && (
         <ApplicantList key={selected} opportunityId={selected} />
       )}
-    </section>
+    </>
   )
 }

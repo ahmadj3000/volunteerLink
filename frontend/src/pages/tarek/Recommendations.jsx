@@ -2,29 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { volunteerApi } from '../../lib/volunteer-api'
 import ApplyButton from '../ahmad/ApplyButton'
+import { formatDate } from '../../lib/format'
+import { EmptyState, Icon, MatchBadge, MatchBar, Meta, PageHeader } from '../../ui'
 
 // GET /me/recommendations -> { items: [{opportunityId, title, location, startAt, score}],
 //                              ranked: bool, reason: null | 'profile_missing' | 'matching_unavailable' }
 // The backend takes the volunteer from the access token; this page never sends an id.
 
 const LIMIT = 10
-
-function MatchScore({ score }) {
-  if (typeof score !== 'number') return null
-  // Cosine similarity: closer to 1 = closer in meaning. Not a probability.
-  const width = `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0' }}>
-      <span className="badge">Match score {score.toFixed(2)}</span>
-      <span
-        aria-hidden="true"
-        style={{ flex: '0 0 120px', height: 6, background: '#eaf2eb', borderRadius: 3, overflow: 'hidden' }}
-      >
-        <span style={{ display: 'block', width, height: '100%', background: '#24664e' }} />
-      </span>
-    </div>
-  )
-}
 
 function FallbackNotice({ reason }) {
   if (reason === 'profile_missing') {
@@ -77,44 +62,64 @@ export default function Recommendations() {
 
   const items = data?.items ?? []
 
-  return (
-    <section className="panel">
-      <span className="eyebrow">MAKE YOUR SKILLS COUNT</span>
-      <h2>Recommended for you</h2>
-      <p>
-        Open opportunities ranked by how closely they match your skills,
-        availability, location and bio.
-      </p>
+  const best = data?.ranked ? items[0] : null
 
-      <button type="button" onClick={() => load()} disabled={loading}>
-        Refresh recommendations
-      </button>
+  return (
+    <>
+      <PageHeader
+        eyebrow="Make your skills count"
+        title="Recommended for you"
+        subtitle="Open opportunities ranked by how closely they match your skills, availability, location and bio."
+        actions={(
+          <button type="button" className="on-dark" onClick={() => load()} disabled={loading}>
+            <Icon name="refresh" size={15} /> Refresh
+          </button>
+        )}
+      >
+        {!loading && best && (
+          <div className="stat-card">
+            <div className="stat-label"><span className="stat-icon"><Icon name="sparkles" size={15} /></span>Your best match</div>
+            <div className="stat-value" style={{ fontSize: 20 }}>{best.title}</div>
+            <div className="stat-note">{best.score?.toFixed(2)} match · {best.location}</div>
+          </div>
+        )}
+      </PageHeader>
 
       {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Finding your matches…</p>}
-
+      {loading && <p className="muted">Finding your matches…</p>}
       {!loading && data && <FallbackNotice reason={data.reason} />}
 
       {!loading && !error && data && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No open opportunities right now</h3>
-          <p>Check back when an NGO posts a new opportunity.</p>
-        </div>
+        <EmptyState icon="sparkles" title="No open opportunities right now">
+          Check back when an NGO posts a new opportunity.
+        </EmptyState>
       )}
 
-      {items.map((item, index) => (
-        <article
-          key={item.opportunityId}
-          style={{ borderTop: '1px solid #dce5df', marginTop: 24, paddingTop: 16 }}
-        >
-          {data.ranked && index === 0 && <span className="eyebrow">BEST MATCH</span>}
-          <h3>{item.title}</h3>
-          <MatchScore score={item.score} />
-          <p>Location: {item.location}</p>
-          <p>Starts: {new Date(item.startAt).toLocaleString()}</p>
-          <ApplyButton opportunity={item} />
-        </article>
-      ))}
-    </section>
+      <div className="card-grid">
+        {items.map((item, index) => (
+          <article
+            key={item.opportunityId}
+            className={`opp-card ${data.ranked && index === 0 ? 'best' : ''}`}
+          >
+            {data.ranked && index === 0 && <span className="ribbon">Best match</span>}
+            <h3>{item.title}</h3>
+            {typeof item.score === 'number' && (
+              <div className="row">
+                <MatchBadge score={item.score} big />
+                <MatchBar score={item.score} />
+              </div>
+            )}
+            <div className="metas">
+              <Meta icon="pin">{item.location}</Meta>
+              <Meta icon="calendar">{formatDate(item.startAt)}</Meta>
+            </div>
+            <div className="opp-card-foot">
+              <span className="small-text">#{index + 1} for you</span>
+              <ApplyButton opportunity={item} />
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
   )
 }

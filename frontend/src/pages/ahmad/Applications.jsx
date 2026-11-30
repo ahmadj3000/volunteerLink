@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { volunteerApi } from '../../lib/volunteer-api'
+import { formatDate } from '../../lib/format'
+import { EmptyState, Icon, Meta, PageHeader, StatCard, StatusPill } from '../../ui'
 
-function displayDate(value) {
-  return value ? new Date(value).toLocaleString() : 'Not available'
+const STATUS_NOTES = {
+  pending: 'Waiting for the NGO. You’ll get an email when they decide.',
+  accepted: 'You’re in! We’ll email you a reminder the day before.',
+  rejected: 'Not this time. Other opportunities need you too.',
+  expired: 'The NGO didn’t answer in time, so this application expired.',
 }
 
 export default function Applications() {
@@ -83,69 +89,72 @@ export default function Applications() {
     }
   }
 
+  const count = (status) => items.filter((item) => item.status === status).length
+
   return (
-    <section className="panel">
-      <span className="eyebrow">YOUR VOLUNTEERING JOURNEY</span>
-      <h2>My applications</h2>
-      <p>Follow the progress of your volunteering applications.</p>
-
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={loading}
+    <>
+      <PageHeader
+        eyebrow="Your volunteering journey"
+        title="My applications"
+        subtitle="Follow each application from submitted to decided."
+        actions={(
+          <button type="button" className="on-dark" onClick={() => load()} disabled={loading}>
+            <Icon name="refresh" size={15} /> Refresh
+          </button>
+        )}
       >
-        Refresh applications
-      </button>
+        <StatCard icon="file" label="Applications" value={loading ? '—' : `${items.length}${cursor ? '+' : ''}`} />
+        <StatCard icon="hourglass" label="Pending" tone={count('pending') ? 'amber' : undefined}
+          value={loading ? '—' : count('pending')} note="NGO has 48 h to answer" />
+        <StatCard icon="check" label="Accepted" value={loading ? '—' : count('accepted')} />
+      </PageHeader>
 
-      {loading && <p role="status">Loading applications…</p>}
+      {loading && <p className="muted">Loading applications…</p>}
       {error && <p role="alert">{error}</p>}
 
-      {!loading && !error && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No applications on this page</h3>
-          <p>
+      <section className="card">
+        {!loading && !error && items.length === 0 && (
+          <EmptyState icon="file" title={cursor ? 'No applications on this page' : 'No applications yet'}>
             {cursor
               ? 'Choose Load more to check the next page.'
-              : 'Explore opportunities and apply to one that interests you.'}
-          </p>
+              : <>Find something on <Link to="/recommendations">Recommended for you</Link> and apply.</>}
+          </EmptyState>
+        )}
+
+        <div className="list">
+          {items.map((item) => (
+            <div className="list-row" key={item.applicationId}>
+              <div className="list-row-main">
+                <div className="list-row-title">
+                  {item.opportunityTitle}
+                  <StatusPill status={item.status} />
+                </div>
+                <div className="metas">
+                  <Meta icon="calendar">Starts {formatDate(item.opportunityStartAt)}</Meta>
+                  <Meta icon="file">Applied {formatDate(item.appliedAt)}</Meta>
+                  {item.decidedAt && <Meta icon="check">Decided {formatDate(item.decidedAt)}</Meta>}
+                </div>
+                {STATUS_NOTES[item.status] && (
+                  <span className="small-text">{STATUS_NOTES[item.status]}</span>
+                )}
+                {item.message && (
+                  <p className="small-text" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                    Your message: “{item.message}”
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
-      )}
 
-      {items.map((item) => (
-        <article
-          key={item.applicationId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
-        >
-          <h3>{item.opportunityTitle}</h3>
-          <p><strong>Status: {item.status}</strong></p>
-          <p>Opportunity starts: {displayDate(item.opportunityStartAt)}</p>
-          <p>Applied: {displayDate(item.appliedAt)}</p>
-
-          {item.message && (
-            <p style={{ whiteSpace: 'pre-wrap' }}>
-              Your message: {item.message}
-            </p>
-          )}
-
-          {item.decidedAt && (
-            <p>Decision recorded: {displayDate(item.decidedAt)}</p>
-          )}
-        </article>
-      ))}
-
-      {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={loading}
-        >
-          Load more
-        </button>
-      )}
-    </section>
+        {cursor && (
+          <div className="load-more">
+            <button type="button" className="secondary" onClick={() => load(true)} disabled={loading}>
+              Load more
+            </button>
+          </div>
+        )}
+      </section>
+    </>
   )
 }

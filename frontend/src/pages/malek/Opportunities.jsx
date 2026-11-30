@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ngoApi } from '../../lib/ngo-api'
 import ApplyButton from '../ahmad/ApplyButton'
+import { formatDate } from '../../lib/format'
+import { CrisisPill, EmptyState, Icon, Meta, PageHeader, Tag } from '../../ui'
 
 export default function Opportunities({ isVolunteer = false }) {
   const [items, setItems] = useState([])
@@ -73,90 +75,81 @@ export default function Opportunities({ isVolunteer = false }) {
     }
   }
 
+  const crisisCount = items.filter((item) => item.isCrisis).length
+
   return (
-    <section className="panel">
-      <span className="eyebrow">FIND YOUR NEXT WAY TO HELP</span>
-      <h2>Opportunities across Lebanon</h2>
-
-      <p>
-        Discover opportunities that connect your time and skills
-        with communities that need them.
-      </p>
-
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={loading}
+    <>
+      <PageHeader
+        eyebrow="Find your next way to help"
+        title="Opportunities across Lebanon"
+        subtitle="Open opportunities from approved NGOs. Urgent crisis-response roles are flagged in red."
+        actions={(
+          <button type="button" className="on-dark" onClick={() => load()} disabled={loading}>
+            <Icon name="refresh" size={15} /> Refresh
+          </button>
+        )}
       >
-        Refresh opportunities
-      </button>
+        {!loading && !error && (
+          <>
+            <div className="stat-card">
+              <div className="stat-label"><span className="stat-icon"><Icon name="briefcase" size={15} /></span>Open now</div>
+              <div className="stat-value">{items.length}{cursor ? '+' : ''}</div>
+            </div>
+            <div className={`stat-card ${crisisCount ? 'tone-red' : ''}`}>
+              <div className="stat-label"><span className="stat-icon"><Icon name="alert" size={15} /></span>Crisis response</div>
+              <div className="stat-value">{crisisCount}</div>
+            </div>
+          </>
+        )}
+      </PageHeader>
 
       {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Loading opportunities…</p>}
+      {loading && <p className="muted">Loading opportunities…</p>}
 
       {!loading && !error && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No open opportunities on this page</h3>
-          <p>
-            {cursor
-              ? 'Choose Load more to check the next page.'
-              : 'Check back when an NGO posts an opportunity.'}
-          </p>
+        <EmptyState icon="compass" title="No open opportunities on this page">
+          {cursor
+            ? 'Choose Load more to check the next page.'
+            : 'Check back when an NGO posts an opportunity.'}
+        </EmptyState>
+      )}
+
+      <div className="card-grid">
+        {items.map((item) => (
+          <article key={item.opportunityId} className={`opp-card ${item.isCrisis ? 'crisis' : ''}`}>
+            {item.isCrisis && <CrisisPill />}
+            <h3>{item.title}</h3>
+            <p className="desc">{item.description}</p>
+            <div className="metas">
+              <Meta icon="pin">{item.location}</Meta>
+              <Meta icon="calendar">{formatDate(item.startAt)}</Meta>
+              <Meta icon="users">{item.capacity} places</Meta>
+            </div>
+            <div className="tags">
+              {item.skills?.length
+                ? item.skills.map((skill) => <Tag key={skill}>{skill}</Tag>)
+                : <span className="small-text">No specific skills required</span>}
+            </div>
+            <div className="opp-card-foot">
+              <span className="small-text">Ends {formatDate(item.endAt)}</span>
+              {isVolunteer && <ApplyButton opportunity={item} />}
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {cursor && (
+        <div className="load-more">
+          <button type="button" className="secondary" onClick={() => load(true)} disabled={loading}>
+            Load more
+          </button>
         </div>
       )}
 
-      {items.map((item) => (
-        <article
-          key={item.opportunityId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
-        >
-          {item.isCrisis && <strong>Urgent crisis response</strong>}
-
-          <h3>{item.title}</h3>
-
-          <p style={{ whiteSpace: 'pre-wrap' }}>
-            {item.description}
-          </p>
-
-          <p>Location: {item.location}</p>
-
-          <p>
-            Starts: {new Date(item.startAt).toLocaleString()}
-            <br />
-            Ends: {new Date(item.endAt).toLocaleString()}
-          </p>
-
-          <p>Volunteer capacity: {item.capacity}</p>
-
-          <p>
-            Required skills: {item.skills?.length
-              ? item.skills.join(', ')
-              : 'No specific skills required'}
-          </p>
-
-          {isVolunteer && (
-            <ApplyButton opportunity={item} />
-          )}
-        </article>
-      ))}
-
-      {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={loading}
-        >
-          Load more
-        </button>
-      )}
-
       {import.meta.env.DEV && (
-        <div style={{ marginTop: 32 }}>
-          <h3>Local backend connection test</h3>
+        <section className="card">
+          <div className="card-head"><h2>Local backend connection test</h2></div>
+          <div className="row">
 
           <button
             type="button"
@@ -181,6 +174,7 @@ export default function Opportunities({ isVolunteer = false }) {
           >
             Test admin access
           </button>
+          </div>
 
           {testError && <p role="alert">{testError}</p>}
 
@@ -194,8 +188,8 @@ export default function Opportunities({ isVolunteer = false }) {
               {JSON.stringify(testResult, null, 2)}
             </pre>
           )}
-        </div>
+        </section>
       )}
-    </section>
+    </>
   )
 }

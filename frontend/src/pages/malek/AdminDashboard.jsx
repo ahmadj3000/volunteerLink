@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ngoApi } from '../../lib/ngo-api'
+import { EmptyState, Icon, Meta, PageHeader, StatCard, StatusPill } from '../../ui'
 
 export default function AdminDashboard() {
   const [items, setItems] = useState([])
@@ -55,40 +56,71 @@ export default function AdminDashboard() {
     }
   }
 
+  const count = (status) => items.filter((ngo) => ngo.status === status).length
+  const ordered = [...items].sort((a, b) =>
+    (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1))
+
   return (
-    <section className="panel">
-      <span className="eyebrow">ADMINISTRATION</span>
-      <h2>NGO approvals</h2>
-      <p>Review organization registrations before they can publish opportunities.</p>
-      <button type="button" onClick={() => load()} disabled={loading || busy}>
-        Refresh registrations
-      </button>
+    <>
+      <PageHeader
+        eyebrow="Administration"
+        title="NGO approvals"
+        subtitle="Only approved organizations can publish opportunities."
+        actions={(
+          <button type="button" className="on-dark" onClick={() => load()} disabled={loading || busy}>
+            <Icon name="refresh" size={15} /> Refresh
+          </button>
+        )}
+      >
+        <StatCard icon="hourglass" label="Waiting for review" tone={count('pending') ? 'amber' : undefined}
+          value={loading ? '—' : count('pending')} />
+        <StatCard icon="check" label="Approved" value={loading ? '—' : count('approved')} />
+        <StatCard icon="x" label="Rejected" value={loading ? '—' : count('rejected')} />
+      </PageHeader>
+
       {error && <p role="alert">{error}</p>}
-      {loading ? <p>Loading…</p> : items.length === 0 ? <p>No registrations found.</p> : (
-        items.map((ngo) => (
-          <article key={ngo.ngoId} style={{ borderTop: '1px solid #ddd', marginTop: 20, paddingTop: 16 }}>
-            <h3>{ngo.name}</h3>
-            <p>{ngo.description}</p>
-            <p>Location: {ngo.location}</p>
-            <p>Status: <strong>{ngo.status}</strong></p>
-            {ngo.status === 'pending' && (
-              <div style={{ display: 'flex', gap: 12 }}>
-                <button disabled={busy} onClick={() => decide(ngo.ngoId, 'approved')}>
-                  Approve
-                </button>
-                <button disabled={busy} onClick={() => decide(ngo.ngoId, 'rejected')}>
-                  Reject
-                </button>
+
+      <section className="card">
+        <div className="card-head"><h2>Registrations</h2></div>
+        {loading && <p className="muted">Loading…</p>}
+        {!loading && items.length === 0 && (
+          <EmptyState icon="building" title="No registrations yet" />
+        )}
+        <div className="list">
+          {ordered.map((ngo) => (
+            <div className="list-row" key={ngo.ngoId}>
+              <div className="list-row-main">
+                <div className="list-row-title">
+                  {ngo.name}
+                  <StatusPill status={ngo.status} />
+                </div>
+                <p className="small-text" style={{ margin: 0 }}>{ngo.description}</p>
+                <div className="metas">
+                  <Meta icon="pin">{ngo.location}</Meta>
+                  {ngo.contactEmail && <Meta icon="file">{ngo.contactEmail}</Meta>}
+                </div>
               </div>
-            )}
-          </article>
-        ))
-      )}
-      {cursor && (
-        <button disabled={loading || busy} onClick={() => load(true)}>
-          Load more
-        </button>
-      )}
-    </section>
+              {ngo.status === 'pending' && (
+                <div className="list-row-actions">
+                  <button className="small" disabled={busy} onClick={() => decide(ngo.ngoId, 'approved')}>
+                    <Icon name="check" size={14} /> Approve
+                  </button>
+                  <button className="danger small" disabled={busy} onClick={() => decide(ngo.ngoId, 'rejected')}>
+                    <Icon name="x" size={14} /> Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {cursor && (
+          <div className="load-more">
+            <button className="secondary" disabled={loading || busy} onClick={() => load(true)}>
+              Load more
+            </button>
+          </div>
+        )}
+      </section>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { volunteerApi } from '../../lib/volunteer-api'
+import { Icon, PageHeader, Tag } from '../../ui'
 
 // Mirrors the backend validator (backend/volunteer/profiles.py).
 // The backend stays the authority: these limits only give early feedback.
@@ -122,72 +123,112 @@ export default function Profile() {
     }
   }
 
+  const header = (
+    <PageHeader
+      eyebrow="Your volunteer profile"
+      title={exists ? 'My profile' : 'Create your profile'}
+      subtitle={`NGOs see this when you apply, and your skills drive your recommendations.${exists ? '' : ' You need a profile before you can apply.'}`}
+    />
+  )
+
   if (loading) {
     return (
-      <section className="panel">
-        <p role="status">Loading your profile…</p>
-      </section>
+      <>
+        {header}
+        <p className="muted">Loading your profile…</p>
+      </>
     )
   }
 
+  const skills = parseSkills(form.skills)
+
   return (
-    <section className="panel">
-      <span className="eyebrow">YOUR VOLUNTEER PROFILE</span>
-      <h2>{exists ? 'My profile' : 'Create your profile'}</h2>
-      <p>
-        NGOs see this when you apply, and your skills drive your recommendations.
-        {!exists && ' You need a profile before you can apply.'}
-      </p>
+    <>
+      {header}
+      <div className="columns">
+        <section className="card">
+          <form className="form" onSubmit={save} noValidate>
+            <fieldset disabled={saving} className="form-grid">
+              <label>
+                Full name *
+                <input name="fullName" value={form.fullName} onChange={change}
+                  maxLength={LIMITS.fullName} required autoComplete="name" />
+              </label>
 
-      <form onSubmit={save} style={{ display: 'grid', gap: '1rem', maxWidth: 600 }} noValidate>
-        <label>
-          Full name *
-          <input name="fullName" value={form.fullName} onChange={change}
-            maxLength={LIMITS.fullName} required autoComplete="name" disabled={saving} />
-        </label>
+              <label>
+                Location
+                <input name="location" value={form.location} onChange={change}
+                  maxLength={LIMITS.location} placeholder="e.g. Hamra, Beirut" />
+              </label>
 
-        <label>
-          Location
-          <input name="location" value={form.location} onChange={change}
-            maxLength={LIMITS.location} placeholder="e.g. Hamra, Beirut" disabled={saving} />
-        </label>
+              <label className="span-2">
+                Skills
+                <input name="skills" value={form.skills} onChange={change}
+                  placeholder="e.g. first aid, logistics, arabic" />
+                <span className="hint">Comma-separated. The more specific, the better your matches.</span>
+              </label>
 
-        <label>
-          Skills (comma-separated)
-          <input name="skills" value={form.skills} onChange={change}
-            placeholder="e.g. first aid, logistics, arabic" disabled={saving} />
-        </label>
+              <div className="span-2">
+                <div className="legend">Availability</div>
+                <div className="chips">
+                  {AVAILABILITY.map(([value, label]) => (
+                    <label key={value} className="chip">
+                      <input type="checkbox" checked={form.availability.includes(value)}
+                        onChange={() => toggleAvailability(value)} />
+                      {form.availability.includes(value) && <Icon name="check" size={14} />}
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
 
-        <fieldset disabled={saving}>
-          <legend>Availability</legend>
-          {AVAILABILITY.map(([value, label]) => (
-            <label key={value}>
-              <input type="checkbox" checked={form.availability.includes(value)}
-                onChange={() => toggleAvailability(value)} />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+              <label className="span-2">
+                About you
+                <textarea name="bio" value={form.bio} onChange={change}
+                  maxLength={LIMITS.bio} rows={4}
+                  placeholder="Experience, languages, anything an NGO should know" />
+                <span className="hint">{form.bio.length}/{LIMITS.bio} characters</span>
+              </label>
 
-        <label>
-          About you
-          <textarea name="bio" value={form.bio} onChange={change}
-            maxLength={LIMITS.bio} rows={4} disabled={saving}
-            placeholder="Experience, languages, anything an NGO should know" />
-        </label>
-        <p>{form.bio.length}/{LIMITS.bio} characters</p>
+              <div className="form-actions span-2">
+                <button type="submit">
+                  <Icon name="check" size={16} />
+                  {saving ? 'Saving…' : exists ? 'Save changes' : 'Create profile'}
+                </button>
+              </div>
+            </fieldset>
+          </form>
 
-        {error && <p role="alert">{error}</p>}
-        {saved && (
-          <p role="status">
-            Profile saved. <Link to="/">Explore opportunities</Link>
-          </p>
-        )}
+          {error && <p role="alert">{error}</p>}
+          {saved && (
+            <p role="status">
+              Profile saved. <Link to="/recommendations">See your recommendations</Link>
+            </p>
+          )}
+        </section>
 
-        <button type="submit" disabled={saving}>
-          {saving ? 'Saving…' : exists ? 'Save changes' : 'Create profile'}
-        </button>
-      </form>
-    </section>
+        <aside className="card">
+          <div className="card-head"><h2>How NGOs see you</h2></div>
+          <div className="stack">
+            <div className="row">
+              <span className="avatar">{(form.fullName.trim()[0] || 'V').toUpperCase()}</span>
+              <div>
+                <strong>{form.fullName.trim() || 'Your name'}</strong>
+                <div className="small-text">{form.location.trim() || 'Location'}</div>
+              </div>
+            </div>
+            <div className="tags">
+              {skills.length
+                ? skills.map((skill) => <Tag key={skill}>{skill}</Tag>)
+                : <span className="small-text">Add skills to get matched.</span>}
+            </div>
+            <span className="small-text">
+              Your profile is turned into an embedding (Amazon Titan) and compared
+              with each opportunity to rank matches.
+            </span>
+          </div>
+        </aside>
+      </div>
+    </>
   )
 }
