@@ -98,6 +98,28 @@ FastAPI can't JSON-encode DynamoDB Binary, so it would actually **break** the pr
 (3) profile saves and matching can't interfere. Going back to one table means editing only
 `matching/store.py`, plus a projection in Ahmad's `get_profile`.
 
+### Availability (added 30 Nov 2026)
+
+Before this, the opportunity text had no date, so a volunteer's availability could not affect
+ranking: a "weekends" volunteer scored a Saturday and a Tuesday shift identically (0.6697 both, live
+Titan check). Two changes fix it:
+
+1. **Text.** `opportunity_text` ends with `Availability: weekends` / `weekdays` (+ `evenings` when
+   the start is 17:00 or later), computed from `startAt` in Lebanon time (UTC+2, UTC+3 from the
+   last Sunday of March to the last Sunday of October; the slim image has no tz database). The
+   words match the profile form, so both sides use the same vocabulary. Last line on purpose: in a
+   live check that position gave the right top pick for 4 of 4 volunteer types (2 of 4 when placed
+   after Skills). Changing the text changes the hash, so existing opportunity vectors are remade lazily.
+2. **Rule.** Embeddings handle meaning well and hard constraints weakly, so `service.apply_availability`
+   multiplies the score by `AVAILABILITY_MISMATCH = 0.85` when the start is outside the volunteer's
+   chosen days/times (`availability_fit`). No preference, or only `emergency`, means no change.
+   Applied in both `recommend()` and `rank_volunteers()`. Opportunities are never dropped, only lowered.
+
+Live result (Titan, in memory): a weekends first aider gets the Saturday first-aid shift first (73%),
+weekday first aid next (60%), then a Saturday kitchen (54%) and tutoring (29%). A teacher available
+evenings gets English tutoring first (61%, everything else 45% or less). The UI shows score × 100 as
+"% match".
+
 ### Failure behaviour (Bedrock must never break saves or applications)
 
 | What fails | What happens |

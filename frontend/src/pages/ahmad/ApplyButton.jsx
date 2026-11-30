@@ -1,8 +1,23 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CheckIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Notice } from '@/components/bits'
 import { volunteerApi } from '../../lib/volunteer-api'
 
-export default function ApplyButton({ opportunity }) {
+export default function ApplyButton({ opportunity, size }) {
   const [expanded, setExpanded] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,6 +43,8 @@ export default function ApplyButton({ opportunity }) {
       })
       setSubmitted(true)
       setMessage('')
+      setExpanded(false)
+      toast.success('Application submitted', { description: 'The NGO will review it.' })
     } catch (error) {
       setError(error.message)
     } finally {
@@ -38,60 +55,61 @@ export default function ApplyButton({ opportunity }) {
 
   if (submitted) {
     return (
-      <div role="status">
-        <p>Application submitted. The NGO will review it.</p>
-        <Link to="/applications">View my applications</Link>
-      </div>
-    )
-  }
-
-  if (!expanded) {
-    return (
-      <button type="button" onClick={() => setExpanded(true)}>
-        Apply
-      </button>
+      <Button variant="secondary" size={size} nativeButton={false} render={<Link to="/applications" />}>
+        <CheckIcon aria-hidden />
+        Applied
+      </Button>
     )
   }
 
   return (
-    <form onSubmit={apply} style={{ maxWidth: 600, marginTop: 16 }}>
-      <label>
-        Message to the NGO (optional)
-        <textarea
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          maxLength={500}
-          rows={3}
-          disabled={busy}
-          style={{ display: 'block', width: '100%' }}
-        />
-      </label>
+    <Dialog
+      open={expanded}
+      onOpenChange={(open) => {
+        if (busy) return
+        setExpanded(open)
+        if (!open) setError('')
+      }}
+    >
+      <DialogTrigger render={<Button size={size} />}>Apply</DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Apply to {opportunity.title}</DialogTitle>
+          <DialogDescription>The NGO sees your profile and this message.</DialogDescription>
+        </DialogHeader>
 
-      <p>{message.length}/500 characters</p>
-      {error && (
-        <p role="alert">
-          {error}
-          {error.toLowerCase().includes('profile') && (
-            <> <Link to="/profile">Create your profile</Link></>
+        <form id={`apply-${opportunity.opportunityId}`} onSubmit={apply} className="grid gap-2">
+          <Label htmlFor={`apply-message-${opportunity.opportunityId}`}>Message to the NGO (optional)</Label>
+          <Textarea
+            id={`apply-message-${opportunity.opportunityId}`}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            maxLength={500}
+            rows={4}
+            disabled={busy}
+          />
+          <p className="text-xs text-muted-foreground">{message.length}/500 characters</p>
+          {error && (
+            <Notice tone="error">
+              {error}
+              {error.toLowerCase().includes('profile') && (
+                <>
+                  {' '}
+                  <Link to="/profile" className="font-medium underline underline-offset-4">
+                    Create your profile
+                  </Link>
+                </>
+              )}
+            </Notice>
           )}
-        </p>
-      )}
+        </form>
 
-      <button type="submit" disabled={busy}>
-        {busy ? 'Submitting…' : 'Submit application'}
-      </button>
-
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() => {
-          setExpanded(false)
-          setError('')
-        }}
-      >
-        Cancel
-      </button>
-    </form>
+        <DialogFooter>
+          <Button type="submit" form={`apply-${opportunity.opportunityId}`} disabled={busy}>
+            {busy ? 'Submitting…' : 'Submit application'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

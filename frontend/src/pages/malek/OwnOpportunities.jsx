@@ -1,15 +1,55 @@
-import PostOpportunity from './PostOpportunity'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { CompassIcon, ArchiveIcon, PlusIcon, SirenIcon, UsersRoundIcon, RefreshCwIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Empty, Loading, Notice } from '@/components/bits'
+import { OpportunityRow } from '@/components/opportunity-row'
+import { PageHeader } from '@/components/page-header'
+import PostOpportunity from './PostOpportunity'
 import { ngoApi } from '../../lib/ngo-api'
 
-export default function OwnOpportunities() {
-  const [editing, setEditing] = useState(null)
+function CloseButton({ item, disabled, onConfirm }) {
+  return (
+    <Dialog>
+      <DialogTrigger render={<Button variant="outline" disabled={disabled} />}>Close</DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Close this opportunity?</DialogTitle>
+          <DialogDescription>
+            “{item.title}” will no longer appear in Explore opportunities.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Keep open</DialogClose>
+          <DialogClose render={<Button variant="destructive" />} onClick={onConfirm}>
+            Close opportunity
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The approved NGO's workspace: header with stats, the opportunity list, and `aside` on the right. */
+export default function OwnOpportunities({ ngoName, aside }) {
+  const navigate = useNavigate()
   const [items, setItems] = useState([])
   const [cursor, setCursor] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
 
   useEffect(() => {
     let active = true
@@ -51,13 +91,8 @@ export default function OwnOpportunities() {
   }
 
   async function close(item) {
-    if (!window.confirm(
-      `Close "${item.title}"? It will no longer appear in Explore opportunities.`
-    )) return
-
     setBusy(true)
     setError('')
-    setMessage('')
     try {
       await ngoApi(
         `/ngo/opportunities/${encodeURIComponent(item.opportunityId)}/close`,
@@ -71,7 +106,7 @@ export default function OwnOpportunities() {
           ? { ...post, status: 'closed' }
           : post
       ))
-      setMessage(`Closed: ${item.title}`)
+      toast.success(`Closed: ${item.title}`)
     } catch (error) {
       setError(error.message)
     } finally {
@@ -79,69 +114,95 @@ export default function OwnOpportunities() {
     }
   }
 
+  const open = items.filter(item => item.status === 'open')
+  const plus = (n) => (cursor ? `${n}+` : n)
+  const sorted = [...items].sort((a, b) =>
+    a.status === b.status
+      ? String(a.startAt).localeCompare(String(b.startAt))
+      : a.status === 'open' ? -1 : 1)
+
   return (
-    <section style={{ borderTop: '1px solid #dce5df', marginTop: 32 }}>
-      <h3>Your opportunities</h3>
-      <button onClick={() => load()} disabled={loading || busy}>
-        Refresh your opportunities
-      </button>
-      {loading && <p role="status">Loading your posts…</p>}
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      {!loading && !error && items.length === 0 && (
-        <p>
-          {cursor
-            ? 'No posts in this page. Choose Load more.'
-            : 'You have no posted opportunities yet.'}
-        </p>
-      )}
-      {editing && (
-        <PostOpportunity
-          key={editing.opportunityId}
-          opportunity={editing}
-          onCancel={() => setEditing(null)}
-          onSaved={updated => {
-            setItems(previous => previous.map(item =>
-              item.opportunityId === updated.opportunityId ? updated : item
-            ))
-            setEditing(null)
-            setMessage(`Updated: ${updated.title}`)
-          }}
-        />
-      )}
-      {items.map(item => (
-        <article key={item.opportunityId} style={{ marginTop: 24 }}>
-          <h4>{item.title}</h4>
-          <p>{item.location}</p>
-          <p>Starts: {new Date(item.startAt).toLocaleString()}</p>
-          <p>Status: <strong>{item.status}</strong></p>
-          {item.status === 'open' && (
-            <>
-              <button
-                onClick={() => {
-                  setError('')
-                  setMessage('')
-                  setEditing(item)
-                }}
-                disabled={busy || loading || Boolean(editing)}
-              >
-                Edit opportunity
-              </button>
-              <button
-                onClick={() => close(item)}
-                disabled={busy || loading || Boolean(editing)}
-              >
-                Close opportunity
-              </button>
-            </>
-          )}
-        </article>
-      ))}
-      {cursor && (
-        <button onClick={() => load(true)} disabled={loading || busy}>
-          Load more
-        </button>
-      )}
-    </section>
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Welcome back, ${ngoName}. Here is what you have posted.`}
+        action={
+          <PostOpportunity
+            onSaved={created => setItems(previous => [created, ...previous])}
+            trigger={
+              <Button size="lg" className="bg-card text-foreground hover:bg-card/90">
+                <PlusIcon aria-hidden />
+                Post opportunity
+              </Button>
+            }
+          />
+        }
+        stats={[
+          { label: 'Open opportunities', value: loading && !items.length ? '–' : plus(open.length), note: 'Taking applications', icon: CompassIcon },
+          { label: 'Closed', value: loading && !items.length ? '–' : plus(items.length - open.length), note: 'No longer listed', icon: ArchiveIcon },
+          { label: 'Urgent', value: loading && !items.length ? '–' : plus(open.filter(item => item.isCrisis).length), note: 'Open crisis responses', icon: SirenIcon },
+          { label: 'Places offered', value: loading && !items.length ? '–' : plus(open.reduce((n, item) => n + Number(item.capacity || 0), 0)), note: 'Across open opportunities', icon: UsersRoundIcon },
+        ]}
+      />
+
+      {error && <Notice tone="error">{error}</Notice>}
+
+      <div className="grid gap-[15px] xl:grid-cols-[1fr_380px]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Your opportunities</CardTitle>
+            <CardAction>
+              <Button variant="outline" size="sm" onClick={() => load()} disabled={loading || busy}>
+                <RefreshCwIcon aria-hidden className={loading ? 'animate-spin' : undefined} />
+                Refresh
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="-mx-2 grid gap-1">
+            {loading && !items.length && <Loading>Loading your posts…</Loading>}
+            {!loading && !error && items.length === 0 && (
+              <Empty title={cursor ? 'No posts in this page' : 'You have no posted opportunities yet'}>
+                {cursor ? 'Choose Load more.' : 'Use Post opportunity to add your first one.'}
+              </Empty>
+            )}
+            {sorted.map(item => (
+              <OpportunityRow
+                key={item.opportunityId}
+                opportunity={item}
+                showStatus
+                showDescription={false}
+                actions={item.status === 'open' ? (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={() => navigate('/applicants', { state: { opportunityId: item.opportunityId } })}
+                    >
+                      Review
+                    </Button>
+                    <PostOpportunity
+                      key={`${item.opportunityId}-${item.updatedAt}`}
+                      opportunity={item}
+                      onSaved={updated => setItems(previous => previous.map(post =>
+                        post.opportunityId === updated.opportunityId ? updated : post
+                      ))}
+                      trigger={<Button variant="outline" disabled={busy || loading}>Edit</Button>}
+                    />
+                    <CloseButton item={item} disabled={busy || loading} onConfirm={() => close(item)} />
+                  </>
+                ) : undefined}
+              />
+            ))}
+            {cursor && (
+              <div className="px-2 pt-2">
+                <Button variant="outline" onClick={() => load(true)} disabled={loading || busy}>
+                  {loading ? 'Loading…' : 'Load more'}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <div className="grid content-start gap-[15px]">{aside}</div>
+      </div>
+    </>
   )
 }

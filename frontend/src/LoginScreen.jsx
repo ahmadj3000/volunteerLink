@@ -5,10 +5,33 @@ import {
   confirmSignIn,
   fetchAuthSession,
 } from 'aws-amplify/auth'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Notice } from '@/components/bits'
 import SignUpScreen from './SignUpScreen'
-import './App.css'
 
-export default function App() {
+// Left brand panel shared by sign-in and sign-up.
+export function AuthLayout({ children }) {
+  return (
+    <div className="grid min-h-[100dvh] lg:grid-cols-[1.1fr_1fr]">
+      <section className="band-texture hidden flex-col justify-between p-10 text-band-foreground lg:flex">
+        <p className="text-xl font-semibold tracking-[-0.01em]">VolunteerLink</p>
+        <div className="max-w-md">
+          <h1 className="text-4xl leading-[1.1] font-semibold tracking-[-0.02em]">Your time can make a difference.</h1>
+          <p className="mt-3 text-band-foreground/80">
+            Connect with local NGOs across Lebanon and put your skills where they are needed.
+          </p>
+        </div>
+        <p className="text-sm text-band-foreground/70">Connecting volunteers and NGOs across Lebanon.</p>
+      </section>
+      <section className="flex items-center justify-center p-[15px] md:p-10">{children}</section>
+    </div>
+  )
+}
+
+export default function LoginScreen({ sessionError = '' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [signedIn, setSignedIn] = useState(false)
@@ -111,27 +134,17 @@ export default function App() {
     }
   }
 
-  return (
-    <main>
-      <h1>VolunteerLink</h1>
-      <p>Connecting volunteers and NGOs across Lebanon.</p>
+  const title = checkingSession
+    ? 'VolunteerLink'
+    : signedIn
+      ? 'You’re signed in'
+      : needsNewPassword
+        ? 'Set your password'
+        : 'Sign in'
 
-      {checkingSession ? (
-        <section>
-          <p role="status">Checking your session…</p>
-        </section>
-      ) : signedIn ? (
-        <section>
-          <h2>You’re signed in</h2>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={busy}
-          >
-            {busy ? 'Signing out…' : 'Sign out'}
-          </button>
-        </section>
-      ) : mode !== 'signin' ? (
+  if (!checkingSession && !signedIn && mode !== 'signin') {
+    return (
+      <AuthLayout>
         <SignUpScreen
           initialEmail={email}
           startAtConfirm={mode === 'confirm'}
@@ -140,66 +153,82 @@ export default function App() {
             setMessage(note)
           }}
         />
-      ) : (
-        <form onSubmit={handleLogin}>
-          <h2>
-            {needsNewPassword ? 'Set your password' : 'Sign in'}
-          </h2>
+      </AuthLayout>
+    )
+  }
 
-          <label>
-            Email
-            <input
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              disabled={busy || needsNewPassword}
-              required
-            />
-          </label>
+  return (
+    <AuthLayout>
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardDescription>Connecting volunteers and NGOs across Lebanon.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-[15px]">
+          {sessionError && <Notice tone="error">{sessionError}</Notice>}
 
-          <label>
-            {needsNewPassword ? 'New password' : 'Password'}
-            <input
-              type="password"
-              autoComplete={
-                needsNewPassword
-                  ? 'new-password'
-                  : 'current-password'
-              }
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={busy}
-              minLength={needsNewPassword ? 10 : undefined}
-              required
-            />
-          </label>
+          {checkingSession ? (
+            <p role="status" className="text-sm text-muted-foreground">Checking your session…</p>
+          ) : signedIn ? (
+            <Button type="button" variant="outline" onClick={handleLogout} disabled={busy}>
+              {busy ? 'Signing out…' : 'Sign out'}
+            </Button>
+          ) : (
+            <form onSubmit={handleLogin} className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="signin-email">Email</Label>
+                <Input
+                  id="signin-email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={busy || needsNewPassword}
+                  required
+                />
+              </div>
 
-          <button type="submit" disabled={busy}>
-            {busy
-              ? 'Please wait…'
-              : needsNewPassword
-                ? 'Save password'
-                : 'Sign in'}
-          </button>
+              <div className="grid gap-2">
+                <Label htmlFor="signin-password">{needsNewPassword ? 'New password' : 'Password'}</Label>
+                <Input
+                  id="signin-password"
+                  type="password"
+                  autoComplete={needsNewPassword ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={busy}
+                  minLength={needsNewPassword ? 10 : undefined}
+                  required
+                />
+              </div>
 
-          {!needsNewPassword && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setMessage('')
-                setMode('signup')
-              }}
-              disabled={busy}
-            >
-              Create an account
-            </button>
+              <Button type="submit" size="lg" disabled={busy} className="mt-1">
+                {busy ? 'Please wait…' : needsNewPassword ? 'Save password' : 'Sign in'}
+              </Button>
+
+              {!needsNewPassword && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setMessage('')
+                    setMode('signup')
+                  }}
+                  disabled={busy}
+                >
+                  Create an account
+                </Button>
+              )}
+            </form>
           )}
-        </form>
-      )}
 
-      {message && <p role="alert">{message}</p>}
-    </main>
+          {message && (
+            <Notice tone={needsNewPassword ? 'warning' : message.startsWith('Email verified') ? 'success' : 'error'}>
+              {message}
+            </Notice>
+          )}
+        </CardContent>
+      </Card>
+    </AuthLayout>
   )
 }

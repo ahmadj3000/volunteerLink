@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { RefreshCwIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Empty, Loading, MatchScore, Notice } from '@/components/bits'
+import { OpportunityRow } from '@/components/opportunity-row'
+import { PageHeader } from '@/components/page-header'
 import { volunteerApi } from '../../lib/volunteer-api'
 import ApplyButton from '../ahmad/ApplyButton'
 
@@ -9,38 +15,22 @@ import ApplyButton from '../ahmad/ApplyButton'
 
 const LIMIT = 10
 
-function MatchScore({ score }) {
-  if (typeof score !== 'number') return null
-  // Cosine similarity: closer to 1 = closer in meaning. Not a probability.
-  const width = `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0' }}>
-      <span className="badge">Match score {score.toFixed(2)}</span>
-      <span
-        aria-hidden="true"
-        style={{ flex: '0 0 120px', height: 6, background: '#eaf2eb', borderRadius: 3, overflow: 'hidden' }}
-      >
-        <span style={{ display: 'block', width, height: '100%', background: '#24664e' }} />
-      </span>
-    </div>
-  )
-}
-
-function FallbackNotice({ reason }) {
+export function FallbackNotice({ reason }) {
   if (reason === 'profile_missing') {
     return (
-      <p className="notice">
-        Add your skills and availability on <Link to="/profile">My profile</Link> to get
-        personal matches. Until then, here are the soonest open opportunities.
-      </p>
+      <Notice>
+        Add your skills and availability on{' '}
+        <Link to="/profile" className="font-medium underline underline-offset-4">My profile</Link>{' '}
+        to get personal matches. Until then, here are the soonest open opportunities.
+      </Notice>
     )
   }
   if (reason === 'matching_unavailable') {
     return (
-      <p className="notice">
+      <Notice>
         Personal matching is unavailable right now, so these are the soonest open
         opportunities. Try refreshing in a minute.
-      </p>
+      </Notice>
     )
   }
   return null
@@ -78,43 +68,50 @@ export default function Recommendations() {
   const items = data?.items ?? []
 
   return (
-    <section className="panel">
-      <span className="eyebrow">MAKE YOUR SKILLS COUNT</span>
-      <h2>Recommended for you</h2>
-      <p>
-        Open opportunities ranked by how closely they match your skills,
-        availability, location and bio.
-      </p>
+    <>
+      <PageHeader
+        title="Recommended for you"
+        subtitle="Open opportunities ranked by how closely they match your skills, availability, location and bio."
+        action={
+          <Button variant="secondary" onClick={() => load()} disabled={loading}>
+            <RefreshCwIcon aria-hidden className={loading ? 'animate-spin' : undefined} />
+            Refresh
+          </Button>
+        }
+      />
 
-      <button type="button" onClick={() => load()} disabled={loading}>
-        Refresh recommendations
-      </button>
-
-      {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Finding your matches…</p>}
-
+      {error && <Notice tone="error">{error}</Notice>}
       {!loading && data && <FallbackNotice reason={data.reason} />}
 
-      {!loading && !error && data && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No open opportunities right now</h3>
-          <p>Check back when an NGO posts a new opportunity.</p>
-        </div>
-      )}
+      <Card>
+        <CardContent className="-mx-2 grid gap-1">
+          {loading && !data && <Loading>Finding your matches…</Loading>}
 
-      {items.map((item, index) => (
-        <article
-          key={item.opportunityId}
-          style={{ borderTop: '1px solid #dce5df', marginTop: 24, paddingTop: 16 }}
-        >
-          {data.ranked && index === 0 && <span className="eyebrow">BEST MATCH</span>}
-          <h3>{item.title}</h3>
-          <MatchScore score={item.score} />
-          <p>Location: {item.location}</p>
-          <p>Starts: {new Date(item.startAt).toLocaleString()}</p>
-          <ApplyButton opportunity={item} />
-        </article>
-      ))}
-    </section>
+          {!loading && !error && data && items.length === 0 && (
+            <Empty title="No open opportunities right now">Check back when an NGO posts a new opportunity.</Empty>
+          )}
+
+          {items.map((item, index) => (
+            <div key={item.opportunityId}>
+              {data.ranked && index === 0 && (
+                <p className="px-[15px] pt-1 pb-3 text-xs leading-none font-medium tracking-[0.14em] text-primary uppercase">Best match</p>
+              )}
+              <OpportunityRow
+                opportunity={item}
+                aside={<MatchScore value={item.score} />}
+                actions={<ApplyButton opportunity={item} />}
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {data?.ranked && (
+        <p className="text-xs text-muted-foreground">
+          Match is how closely your profile and the opportunity mean the same thing, as judged by the
+          Amazon Titan AI model. Opportunities outside your chosen availability rank lower.
+        </p>
+      )}
+    </>
   )
 }

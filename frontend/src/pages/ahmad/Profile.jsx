@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Loading, Notice } from '@/components/bits'
+import { PageHeader } from '@/components/page-header'
+import { SkillsInput } from '@/components/skills-input'
 import { volunteerApi } from '../../lib/volunteer-api'
 
 // Mirrors the backend validator (backend/volunteer/profiles.py).
@@ -11,13 +20,13 @@ const AVAILABILITY = [
   ['emergency', 'Emergency call-outs'],
 ]
 const LIMITS = { fullName: 100, location: 60, bio: 1000, skill: 40, skills: 30 }
-const EMPTY = { fullName: '', location: '', skills: '', bio: '', availability: [] }
+const EMPTY = { fullName: '', location: '', skills: [], bio: '', availability: [] }
 
 function toForm(profile) {
   return {
     fullName: profile.fullName ?? '',
     location: profile.location ?? '',
-    skills: Array.isArray(profile.skills) ? profile.skills.join(', ') : '',
+    skills: Array.isArray(profile.skills) ? profile.skills : [],
     bio: profile.bio ?? '',
     availability: Array.isArray(profile.availability) ? profile.availability : [],
   }
@@ -36,7 +45,7 @@ function validate(form) {
   if (form.fullName.trim().length > LIMITS.fullName) return `Name must be at most ${LIMITS.fullName} characters.`
   if (form.location.trim().length > LIMITS.location) return `Location must be at most ${LIMITS.location} characters.`
   if (form.bio.trim().length > LIMITS.bio) return `About you must be at most ${LIMITS.bio} characters.`
-  const skills = parseSkills(form.skills)
+  const skills = parseSkills(form.skills.join(','))
   if (skills.length > LIMITS.skills) return `You can list at most ${LIMITS.skills} skills.`
   if (skills.some((s) => s.length > LIMITS.skill)) return `Each skill must be at most ${LIMITS.skill} characters.`
   return ''
@@ -47,7 +56,7 @@ function toBody(form) {
   const body = { fullName: form.fullName.trim() }
   if (form.location.trim()) body.location = form.location.trim()
   if (form.bio.trim()) body.bio = form.bio.trim()
-  const skills = parseSkills(form.skills)
+  const skills = parseSkills(form.skills.join(','))
   if (skills.length) body.skills = skills
   if (form.availability.length) body.availability = form.availability
   return body
@@ -82,6 +91,11 @@ export default function Profile() {
   function change(event) {
     const { name, value } = event.target
     setForm((f) => ({ ...f, [name]: value }))
+    setSaved(false)
+  }
+
+  function changeSkills(skills) {
+    setForm((f) => ({ ...f, skills }))
     setSaved(false)
   }
 
@@ -122,72 +136,88 @@ export default function Profile() {
     }
   }
 
+  const header = (
+    <PageHeader
+      title={exists ? 'My profile' : 'Create your profile'}
+      subtitle={`NGOs see this when you apply, and your skills drive your recommendations.${
+        exists ? '' : ' You need a profile before you can apply.'
+      }`}
+    />
+  )
+
   if (loading) {
     return (
-      <section className="panel">
-        <p role="status">Loading your profile…</p>
-      </section>
+      <>
+        {header}
+        <Loading variant="form">Loading your profile…</Loading>
+      </>
     )
   }
 
   return (
-    <section className="panel">
-      <span className="eyebrow">YOUR VOLUNTEER PROFILE</span>
-      <h2>{exists ? 'My profile' : 'Create your profile'}</h2>
-      <p>
-        NGOs see this when you apply, and your skills drive your recommendations.
-        {!exists && ' You need a profile before you can apply.'}
-      </p>
+    <>
+      {header}
+      <Card className="max-w-3xl">
+        <CardContent>
+          <form onSubmit={save} className="grid gap-5" noValidate>
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="p-name">Full name *</Label>
+                <Input id="p-name" name="fullName" value={form.fullName} onChange={change}
+                  maxLength={LIMITS.fullName} required autoComplete="name" disabled={saving} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="p-location">Location</Label>
+                <Input id="p-location" name="location" value={form.location} onChange={change}
+                  maxLength={LIMITS.location} placeholder="e.g. Hamra, Beirut" disabled={saving} />
+              </div>
+            </div>
 
-      <form onSubmit={save} style={{ display: 'grid', gap: '1rem', maxWidth: 600 }} noValidate>
-        <label>
-          Full name *
-          <input name="fullName" value={form.fullName} onChange={change}
-            maxLength={LIMITS.fullName} required autoComplete="name" disabled={saving} />
-        </label>
+            <div className="grid gap-2">
+              <Label htmlFor="p-skills">Skills</Label>
+              <SkillsInput id="p-skills" value={form.skills} onChange={changeSkills} lowercase
+                maxItems={LIMITS.skills} maxLength={LIMITS.skill} disabled={saving}
+                placeholder="e.g. first aid, then a comma" />
+              <p className="text-xs text-muted-foreground">Press comma or Enter after each skill.</p>
+            </div>
 
-        <label>
-          Location
-          <input name="location" value={form.location} onChange={change}
-            maxLength={LIMITS.location} placeholder="e.g. Hamra, Beirut" disabled={saving} />
-        </label>
+            <fieldset className="grid gap-2" disabled={saving}>
+              <legend className="mb-1 text-sm font-medium">Availability</legend>
+              <div className="flex flex-wrap gap-x-6 gap-y-3">
+                {AVAILABILITY.map(([value, label]) => (
+                  <label key={value} className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={form.availability.includes(value)}
+                      onCheckedChange={() => toggleAvailability(value)} disabled={saving} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
 
-        <label>
-          Skills (comma-separated)
-          <input name="skills" value={form.skills} onChange={change}
-            placeholder="e.g. first aid, logistics, arabic" disabled={saving} />
-        </label>
+            <div className="grid gap-2">
+              <Label htmlFor="p-bio">About you</Label>
+              <Textarea id="p-bio" name="bio" value={form.bio} onChange={change}
+                maxLength={LIMITS.bio} rows={4} disabled={saving}
+                placeholder="Experience, languages, anything an NGO should know" />
+              <p className="text-xs text-muted-foreground">{form.bio.length}/{LIMITS.bio} characters</p>
+            </div>
 
-        <fieldset disabled={saving}>
-          <legend>Availability</legend>
-          {AVAILABILITY.map(([value, label]) => (
-            <label key={value}>
-              <input type="checkbox" checked={form.availability.includes(value)}
-                onChange={() => toggleAvailability(value)} />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+            {error && <Notice tone="error">{error}</Notice>}
+            {saved && (
+              <Notice tone="success">
+                Profile saved.{' '}
+                <Link to="/explore" className="font-medium underline underline-offset-4">Explore opportunities</Link>
+              </Notice>
+            )}
 
-        <label>
-          About you
-          <textarea name="bio" value={form.bio} onChange={change}
-            maxLength={LIMITS.bio} rows={4} disabled={saving}
-            placeholder="Experience, languages, anything an NGO should know" />
-        </label>
-        <p>{form.bio.length}/{LIMITS.bio} characters</p>
-
-        {error && <p role="alert">{error}</p>}
-        {saved && (
-          <p role="status">
-            Profile saved. <Link to="/">Explore opportunities</Link>
-          </p>
-        )}
-
-        <button type="submit" disabled={saving}>
-          {saving ? 'Saving…' : exists ? 'Save changes' : 'Create profile'}
-        </button>
-      </form>
-    </section>
+            <div>
+              <Button type="submit" size="lg" disabled={saving}>
+                {saving ? 'Saving…' : exists ? 'Save changes' : 'Create profile'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </>
   )
 }

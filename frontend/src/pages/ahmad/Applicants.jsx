@@ -1,4 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { RefreshCwIcon } from 'lucide-react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Empty, Loading, Notice, StatusBadge } from '@/components/bits'
+import { PageHeader } from '@/components/page-header'
+import { initials } from '@/lib/format'
 import { ngoApi } from '../../lib/ngo-api'
 
 function mergeItems(previous, incoming, key) {
@@ -132,93 +142,89 @@ function ApplicantList({ opportunityId }) {
   const full = acceptedCount >= capacity
 
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={locked}
-      >
-        Refresh applicants
-      </button>
+    <div className="grid gap-[15px]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {!loading ? (
+          <span className={full ? 'text-sm font-medium text-destructive' : 'text-sm text-muted-foreground'}>
+            Accepted: {acceptedCount} / {capacity}{full ? ', all places are filled' : ''}
+          </span>
+        ) : <span />}
+        <Button variant="outline" size="sm" onClick={() => load()} disabled={locked}>
+          <RefreshCwIcon aria-hidden className={loading ? 'animate-spin' : undefined} />
+          Refresh applicants
+        </Button>
+      </div>
 
-      {!loading && (
-        <p>Accepted: {acceptedCount} / {capacity}</p>
-      )}
-
-      {loading && <p role="status">Loading applicants…</p>}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {loading && <Loading>Loading applicants…</Loading>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
 
       {!loading && !error && items.length === 0 && (
-        <p>
-          {cursor
-            ? 'No applicants on this page. Choose Load more.'
-            : 'No applications yet for this opportunity.'}
-        </p>
+        <Empty title={cursor ? 'No applicants on this page' : 'No applications yet for this opportunity'}>
+          {cursor ? 'Choose Load more.' : null}
+        </Empty>
       )}
 
       {items.map((item) => (
         <article
           key={item.applicationId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
+          className="grid gap-3 rounded-[10px] border p-[15px] md:grid-cols-[1fr_auto]"
         >
-          <h3>{item.fullName || 'Volunteer'}</h3>
-          <p>Location: {item.location || 'Not provided'}</p>
-          <p>
-            Skills: {item.skills?.length
-              ? item.skills.join(', ')
-              : 'Not provided'}
-          </p>
-          <p>
-            Availability: {item.availability?.length
-              ? item.availability.join(', ')
-              : 'Not provided'}
-          </p>
-
-          {item.message && (
-            <p style={{ whiteSpace: 'pre-wrap' }}>{item.message}</p>
-          )}
-
-          <p><strong>Status: {item.status}</strong></p>
-          <p>Applied: {new Date(item.appliedAt).toLocaleString()}</p>
+          <div className="flex gap-3">
+            <Avatar className="size-10">
+              <AvatarFallback className="bg-secondary text-secondary-foreground">
+                {initials(item.fullName || 'Volunteer')}
+              </AvatarFallback>
+            </Avatar>
+            <div className="grid gap-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="leading-tight font-medium tracking-[-0.005em]">{item.fullName || 'Volunteer'}</p>
+                <StatusBadge status={item.status} />
+              </div>
+              <p className="text-sm leading-snug text-muted-foreground">
+                {item.location || 'Location not provided'}
+                {', available '}
+                {item.availability?.length ? item.availability.join(', ') : 'not provided'}
+              </p>
+              <p className="mt-2 text-sm">
+                Skills: {item.skills?.length ? item.skills.join(', ') : 'Not provided'}
+              </p>
+              {item.message && (
+                <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground">{item.message}</p>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Applied {new Date(item.appliedAt).toLocaleString()}
+              </p>
+            </div>
+          </div>
 
           {item.status === 'pending' && (
-            <div>
-              <button
-                type="button"
+            <div className="flex items-start gap-2 md:justify-end">
+              <Button
                 disabled={locked || full}
+                title={full ? 'All places are filled' : undefined}
                 onClick={() => decide(item.applicationId, 'accepted')}
               >
                 {deciding === item.applicationId ? 'Saving…' : 'Accept'}
-              </button>
-
-              <button
-                type="button"
-                className="secondary"
+              </Button>
+              <Button
+                variant="outline"
                 disabled={locked}
                 onClick={() => decide(item.applicationId, 'rejected')}
               >
                 Reject
-              </button>
-
-              {full && <p>All places are filled.</p>}
+              </Button>
             </div>
           )}
         </article>
       ))}
 
       {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={locked}
-        >
-          Load more applicants
-        </button>
+        <div>
+          <Button variant="outline" onClick={() => load(true)} disabled={locked}>
+            Load more applicants
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -227,7 +233,9 @@ function ApplicantList({ opportunityId }) {
 export default function Applicants() {
   const [opportunities, setOpportunities] = useState([])
   const [cursor, setCursor] = useState(null)
-  const [selected, setSelected] = useState('')
+  // The NGO dashboard's Review button passes the opportunity to open.
+  const { state: navState } = useLocation()
+  const [selected, setSelected] = useState(navState?.opportunityId ?? '')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const busy = useRef(false)
@@ -278,49 +286,67 @@ export default function Applicants() {
     }
   }
 
+  const selectedItem = opportunities.find((item) => item.opportunityId === selected)
+
   return (
-    <section className="panel">
-      <span className="eyebrow">NGO WORKSPACE</span>
-      <h2>Review applicants</h2>
-      <p>Select one of your opportunities to review its applications.</p>
+    <>
+      <PageHeader
+        title="Review applicants"
+        subtitle="Select one of your opportunities to review its applications."
+      />
 
-      {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Loading opportunities…</p>}
+      {error && <Notice tone="error">{error}</Notice>}
 
-      <label>
-        Opportunity
-        <select
-          value={selected}
-          onChange={(event) => setSelected(event.target.value)}
-          disabled={loading}
-          style={{ display: 'block', maxWidth: '100%', marginBottom: 24 }}
-        >
-          <option value="">Choose an opportunity</option>
-          {opportunities.map((item) => (
-            <option key={item.opportunityId} value={item.opportunityId}>
-              {item.title} ({item.status})
-            </option>
-          ))}
-        </select>
-      </label>
+      <Card>
+        <CardHeader className="gap-3">
+          <div className="grid gap-2 sm:max-w-md">
+            <Label htmlFor="pick-opportunity">Opportunity</Label>
+            <Select
+              value={selected || null}
+              onValueChange={(value) => setSelected(value ?? '')}
+              disabled={loading && opportunities.length === 0}
+            >
+              <SelectTrigger id="pick-opportunity" className="w-full">
+                <SelectValue placeholder="Choose an opportunity">
+                  {() => (selectedItem ? `${selectedItem.title} (${selectedItem.status})` : 'Choose an opportunity')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {opportunities.map((item) => (
+                  <SelectItem key={item.opportunityId} value={item.opportunityId}>
+                    {item.title} ({item.status})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {cursor && (
+            <CardAction className="self-end">
+              <Button variant="outline" size="sm" onClick={loadMore} disabled={loading}>
+                Load more opportunities
+              </Button>
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent className="grid gap-[15px]">
+          {loading && opportunities.length === 0 && <Loading rows={1}>Loading opportunities…</Loading>}
 
-      {!loading && !error && opportunities.length === 0 && (
-        <p>
-          {cursor
-            ? 'No opportunities on this page. Choose Load more.'
-            : 'Your organization has no opportunities yet.'}
-        </p>
-      )}
+          {!loading && !error && opportunities.length === 0 && (
+            <Empty title={cursor ? 'No opportunities on this page' : 'Your organization has no opportunities yet'}>
+              {cursor ? 'Choose Load more.' : null}
+            </Empty>
+          )}
 
-      {cursor && (
-        <button type="button" onClick={loadMore} disabled={loading}>
-          Load more opportunities
-        </button>
-      )}
-
-      {selected && (
-        <ApplicantList key={selected} opportunityId={selected} />
-      )}
-    </section>
+          {selected ? (
+            <>
+              {selectedItem && <CardTitle className="text-lg">{selectedItem.title}</CardTitle>}
+              <ApplicantList key={selected} opportunityId={selected} />
+            </>
+          ) : opportunities.length > 0 ? (
+            <Empty title="Choose an opportunity above to see its applicants" />
+          ) : null}
+        </CardContent>
+      </Card>
+    </>
   )
 }

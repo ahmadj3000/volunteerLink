@@ -1,6 +1,13 @@
 import OwnOpportunities from './OwnOpportunities'
-import PostOpportunity from './PostOpportunity'
 import { useEffect, useState } from 'react'
+import { RefreshCwIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Loading, Notice, StatusBadge } from '@/components/bits'
+import { PageHeader } from '@/components/page-header'
 import { ngoApi } from '../../lib/ngo-api'
 
 export default function NgoDashboard() {
@@ -74,113 +81,107 @@ export default function NgoDashboard() {
     setForm((previous) => ({ ...previous, [name]: value }))
   }
 
+  const refreshButton = (
+    <Button variant="outline" size="sm" onClick={refresh} disabled={loading || busy} className="w-fit">
+      <RefreshCwIcon aria-hidden className={busy ? 'animate-spin' : undefined} />
+      Refresh status
+    </Button>
+  )
+
+  const orgCard = ngo && (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+          {ngo.name}
+          <StatusBadge status={ngo.status} />
+        </CardTitle>
+        <CardDescription>
+          {ngo.location}
+          {ngo.contactEmail && <>, {ngo.contactEmail}</>}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-[15px]">
+        <p className="text-sm whitespace-pre-wrap">{ngo.description}</p>
+        {refreshButton}
+      </CardContent>
+    </Card>
+  )
+
+  if (loading) {
+    return (
+      <>
+        <PageHeader title="Your organization" subtitle="NGO workspace" />
+        <Loading variant="dashboard">Loading registration…</Loading>
+      </>
+    )
+  }
+
+  if (ngo?.status === 'approved') {
+    return (
+      <>
+        <OwnOpportunities ngoName={ngo.name} aside={orgCard} />
+        {error && <Notice tone="error">{error}</Notice>}
+      </>
+    )
+  }
+
   return (
-    <section className="panel">
-      <span className="eyebrow">NGO WORKSPACE</span>
-      <h2>Your organization</h2>
+    <>
+      <PageHeader
+        title={ngo ? ngo.name : 'Register your organization'}
+        subtitle={ngo ? 'NGO workspace' : 'Register your organization for administrator review.'}
+      />
 
-      {loading ? (
-        <p>Loading registration…</p>
-      ) : ngo ? (
-        <div>
-          <h3>{ngo.name}</h3>
-          <p>{ngo.description}</p>
-          <p>Location: {ngo.location}</p>
-          {ngo.contactEmail && <p>Contact email: {ngo.contactEmail}</p>}
-          <p><strong>Approval status: {ngo.status}</strong></p>
+      {error && <Notice tone="error">{error}</Notice>}
 
+      {ngo ? (
+        <div className="grid max-w-3xl gap-[15px]">
           {ngo.status === 'pending' && (
-            <p>An administrator will review your registration.</p>
+            <Notice>An administrator will review your registration.</Notice>
           )}
-
-          {ngo.status === 'approved' && (
-            <>
-              <PostOpportunity />
-              <OwnOpportunities />
-            </>
-          )}
-
           {ngo.status === 'rejected' && (
-            <p>Your registration was rejected. Contact an administrator.</p>
+            <Notice tone="error">Your registration was rejected. Contact an administrator.</Notice>
           )}
+          {orgCard}
         </div>
       ) : !error ? (
-        <form
-          onSubmit={submit}
-          style={{ display: 'grid', gap: '1rem', maxWidth: 600 }}
-        >
-          <p>Register your organization for administrator review.</p>
-
-          <label>
-            Organization name
-            <input
-              name="name"
-              value={form.name}
-              onChange={field}
-              minLength={2}
-              maxLength={120}
-              required
-              disabled={busy}
-            />
-          </label>
-
-          <label>
-            Location in Lebanon
-            <input
-              name="location"
-              value={form.location}
-              onChange={field}
-              minLength={2}
-              maxLength={120}
-              required
-              disabled={busy}
-            />
-          </label>
-
-          <label>
-            Organization contact email
-            <input
-              type="email"
-              name="contactEmail"
-              value={form.contactEmail}
-              onChange={field}
-              maxLength={254}
-              autoComplete="email"
-              required
-              disabled={busy}
-            />
-          </label>
-
-          <label>
-            Description
-            <textarea
-              name="description"
-              value={form.description}
-              onChange={field}
-              minLength={10}
-              maxLength={2000}
-              rows={5}
-              required
-              disabled={busy}
-              style={{ display: 'block', width: '100%' }}
-            />
-          </label>
-
-          <button type="submit" disabled={busy}>
-            {busy ? 'Submitting…' : 'Submit registration'}
-          </button>
-        </form>
-      ) : null}
-
-      {error && <p role="alert">{error}</p>}
-
-      <button
-        type="button"
-        onClick={refresh}
-        disabled={loading || busy}
-      >
-        Refresh status
-      </button>
-    </section>
+        <Card className="max-w-3xl">
+          <CardContent>
+            <form onSubmit={submit} className="grid gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="n-name">Organization name</Label>
+                  <Input id="n-name" name="name" value={form.name} onChange={field}
+                    minLength={2} maxLength={120} required disabled={busy} />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="n-location">Location in Lebanon</Label>
+                  <Input id="n-location" name="location" value={form.location} onChange={field}
+                    minLength={2} maxLength={120} required disabled={busy} />
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="n-email">Organization contact email</Label>
+                <Input id="n-email" type="email" name="contactEmail" value={form.contactEmail} onChange={field}
+                  maxLength={254} autoComplete="email" required disabled={busy} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="n-description">Description</Label>
+                <Textarea id="n-description" name="description" value={form.description} onChange={field}
+                  minLength={10} maxLength={2000} rows={5} required disabled={busy} />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="lg" disabled={busy}>
+                  {busy ? 'Submitting…' : 'Submit registration'}
+                </Button>
+                {refreshButton}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : (
+        refreshButton
+      )}
+    </>
   )
 }

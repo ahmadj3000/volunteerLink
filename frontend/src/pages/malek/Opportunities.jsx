@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react'
+import { RefreshCwIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Empty, Loading, Notice } from '@/components/bits'
+import { OpportunityRow } from '@/components/opportunity-row'
+import { PageHeader } from '@/components/page-header'
 import { ngoApi } from '../../lib/ngo-api'
 import ApplyButton from '../ahmad/ApplyButton'
 
@@ -74,128 +80,83 @@ export default function Opportunities({ isVolunteer = false }) {
   }
 
   return (
-    <section className="panel">
-      <span className="eyebrow">FIND YOUR NEXT WAY TO HELP</span>
-      <h2>Opportunities across Lebanon</h2>
+    <>
+      <PageHeader
+        title="Explore opportunities"
+        subtitle="Discover opportunities that connect your time and skills with communities that need them."
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => load()}
+            disabled={loading}
+          >
+            <RefreshCwIcon aria-hidden className={loading ? 'animate-spin' : undefined} />
+            Refresh
+          </Button>
+        }
+      />
 
-      <p>
-        Discover opportunities that connect your time and skills
-        with communities that need them.
-      </p>
+      {error && <Notice tone="error">{error}</Notice>}
 
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={loading}
-      >
-        Refresh opportunities
-      </button>
+      <Card>
+        <CardContent className="-mx-2 grid gap-1">
+          {loading && items.length === 0 && <Loading>Loading opportunities…</Loading>}
 
-      {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Loading opportunities…</p>}
-
-      {!loading && !error && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No open opportunities on this page</h3>
-          <p>
-            {cursor
-              ? 'Choose Load more to check the next page.'
-              : 'Check back when an NGO posts an opportunity.'}
-          </p>
-        </div>
-      )}
-
-      {items.map((item) => (
-        <article
-          key={item.opportunityId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
-        >
-          {item.isCrisis && <strong>Urgent crisis response</strong>}
-
-          <h3>{item.title}</h3>
-
-          <p style={{ whiteSpace: 'pre-wrap' }}>
-            {item.description}
-          </p>
-
-          <p>Location: {item.location}</p>
-
-          <p>
-            Starts: {new Date(item.startAt).toLocaleString()}
-            <br />
-            Ends: {new Date(item.endAt).toLocaleString()}
-          </p>
-
-          <p>Volunteer capacity: {item.capacity}</p>
-
-          <p>
-            Required skills: {item.skills?.length
-              ? item.skills.join(', ')
-              : 'No specific skills required'}
-          </p>
-
-          {isVolunteer && (
-            <ApplyButton opportunity={item} />
+          {!loading && !error && items.length === 0 && (
+            <Empty title="No open opportunities on this page">
+              {cursor
+                ? 'Choose Load more to check the next page.'
+                : 'Check back when an NGO posts an opportunity.'}
+            </Empty>
           )}
-        </article>
-      ))}
 
-      {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={loading}
-        >
-          Load more
-        </button>
-      )}
+          {items.map((item) => (
+            <OpportunityRow
+              key={item.opportunityId}
+              opportunity={item}
+              actions={isVolunteer ? <ApplyButton opportunity={item} /> : undefined}
+            />
+          ))}
+
+          {cursor && (
+            <div className="px-2 pt-2">
+              <Button variant="outline" onClick={() => load(true)} disabled={loading}>
+                {loading ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {import.meta.env.DEV && (
-        <div style={{ marginTop: 32 }}>
-          <h3>Local backend connection test</h3>
+        <Card>
+          <CardHeader>
+            <CardTitle>Local backend connection test</CardTitle>
+            <CardDescription>Only shown in local development.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => testBackend('/me')} disabled={testBusy}>
+                Test authenticated backend
+              </Button>
+              <Button variant="outline" onClick={() => testBackend('/ngo/access')} disabled={testBusy}>
+                Test NGO access
+              </Button>
+              <Button variant="outline" onClick={() => testBackend('/admin/access')} disabled={testBusy}>
+                Test admin access
+              </Button>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => testBackend('/me')}
-            disabled={testBusy}
-          >
-            Test authenticated backend
-          </button>
+            {testError && <Notice tone="error">{testError}</Notice>}
 
-          <button
-            type="button"
-            onClick={() => testBackend('/ngo/access')}
-            disabled={testBusy}
-          >
-            Test NGO access
-          </button>
-
-          <button
-            type="button"
-            onClick={() => testBackend('/admin/access')}
-            disabled={testBusy}
-          >
-            Test admin access
-          </button>
-
-          {testError && <p role="alert">{testError}</p>}
-
-          {testResult && (
-            <pre
-              style={{
-                whiteSpace: 'pre-wrap',
-                overflowWrap: 'anywhere',
-              }}
-            >
-              {JSON.stringify(testResult, null, 2)}
-            </pre>
-          )}
-        </div>
+            {testResult && (
+              <pre className="overflow-auto rounded-[10px] bg-muted p-[15px] text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {JSON.stringify(testResult, null, 2)}
+              </pre>
+            )}
+          </CardContent>
+        </Card>
       )}
-    </section>
+    </>
   )
 }

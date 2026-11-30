@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { RefreshCwIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Empty, Loading, Notice, StatusBadge } from '@/components/bits'
+import { PageHeader } from '@/components/page-header'
 import { volunteerApi } from '../../lib/volunteer-api'
+
+const FILTERS = ['all', 'pending', 'accepted', 'rejected', 'expired']
 
 function displayDate(value) {
   return value ? new Date(value).toLocaleString() : 'Not available'
@@ -10,6 +19,7 @@ export default function Applications() {
   const [cursor, setCursor] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [filter, setFilter] = useState('all')
   const requestVersion = useRef(0)
   const busy = useRef(false)
 
@@ -83,69 +93,95 @@ export default function Applications() {
     }
   }
 
+  const shown = items.filter((item) => filter === 'all' || item.status === filter)
+  const count = (status) => items.filter((item) => status === 'all' || item.status === status).length
+
   return (
-    <section className="panel">
-      <span className="eyebrow">YOUR VOLUNTEERING JOURNEY</span>
-      <h2>My applications</h2>
-      <p>Follow the progress of your volunteering applications.</p>
+    <>
+      <PageHeader
+        title="My applications"
+        subtitle="Follow the progress of your volunteering applications."
+        action={
+          <Button variant="secondary" onClick={() => load()} disabled={loading}>
+            <RefreshCwIcon aria-hidden className={loading ? 'animate-spin' : undefined} />
+            Refresh
+          </Button>
+        }
+      />
 
-      <button
-        type="button"
-        onClick={() => load()}
-        disabled={loading}
-      >
-        Refresh applications
-      </button>
+      {error && <Notice tone="error">{error}</Notice>}
 
-      {loading && <p role="status">Loading applications…</p>}
-      {error && <p role="alert">{error}</p>}
+      <Card>
+        <CardHeader>
+          <Tabs value={filter} onValueChange={setFilter}>
+            <TabsList className="flex-wrap">
+              {FILTERS.map((status) => (
+                <TabsTrigger key={status} value={status} className="capitalize">
+                  {status}
+                  <span className="tabular-nums text-muted-foreground">{count(status)}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </CardHeader>
+        <CardContent className="grid gap-2">
+          {loading && items.length === 0 && <Loading>Loading applications…</Loading>}
 
-      {!loading && !error && items.length === 0 && (
-        <div className="empty-state">
-          <h3>No applications on this page</h3>
-          <p>
-            {cursor
-              ? 'Choose Load more to check the next page.'
-              : 'Explore opportunities and apply to one that interests you.'}
-          </p>
-        </div>
-      )}
-
-      {items.map((item) => (
-        <article
-          key={item.applicationId}
-          style={{
-            borderTop: '1px solid #dce5df',
-            marginTop: 24,
-            paddingTop: 16,
-          }}
-        >
-          <h3>{item.opportunityTitle}</h3>
-          <p><strong>Status: {item.status}</strong></p>
-          <p>Opportunity starts: {displayDate(item.opportunityStartAt)}</p>
-          <p>Applied: {displayDate(item.appliedAt)}</p>
-
-          {item.message && (
-            <p style={{ whiteSpace: 'pre-wrap' }}>
-              Your message: {item.message}
-            </p>
+          {!loading && !error && items.length === 0 && (
+            <Empty title="No applications on this page">
+              {cursor ? (
+                'Choose Load more to check the next page.'
+              ) : (
+                <>
+                  <Link to="/explore" className="font-medium text-primary underline-offset-4 hover:underline">
+                    Explore opportunities
+                  </Link>{' '}
+                  and apply to one that interests you.
+                </>
+              )}
+            </Empty>
           )}
 
-          {item.decidedAt && (
-            <p>Decision recorded: {displayDate(item.decidedAt)}</p>
-          )}
-        </article>
-      ))}
+          {items.length > 0 && shown.length === 0 && <Empty title={`No ${filter} applications on this page`} />}
 
-      {cursor && (
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={loading}
-        >
-          Load more
-        </button>
-      )}
-    </section>
+          {shown.map((item) => (
+            <article
+              key={item.applicationId}
+              className="grid gap-3 rounded-[10px] border p-[15px] md:grid-cols-[1fr_auto]"
+            >
+              <div className="grid gap-0.5">
+                <Link
+                  to={`/opportunities/${encodeURIComponent(item.opportunityId)}`}
+                  className="w-fit leading-tight font-medium tracking-[-0.005em] underline-offset-4 hover:text-primary hover:underline"
+                >
+                  {item.opportunityTitle}
+                </Link>
+                <p className="text-sm leading-snug text-muted-foreground">
+                  Starts {displayDate(item.opportunityStartAt)}
+                </p>
+                {item.message && (
+                  <p className="mt-2 text-sm whitespace-pre-wrap">Your message: {item.message}</p>
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Applied {displayDate(item.appliedAt)}
+                  {item.decidedAt && `, decision recorded ${displayDate(item.decidedAt)}`}
+                </p>
+              </div>
+              <div>
+                <StatusBadge status={item.status} />
+              </div>
+            </article>
+          ))}
+
+          {cursor && (
+            <div>
+              <Button variant="outline" onClick={() => load(true)} disabled={loading}>
+                {loading ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </>
   )
 }

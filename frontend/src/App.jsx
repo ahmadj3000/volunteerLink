@@ -3,11 +3,14 @@ import { fetchAuthSession, signOut } from 'aws-amplify/auth'
 import { Hub } from 'aws-amplify/utils'
 import {
   HashRouter,
-  NavLink,
   Navigate,
   Route,
   Routes,
 } from 'react-router-dom'
+import { Toaster } from '@/components/ui/sonner'
+import { AppShell } from '@/components/app-shell'
+import { Notice } from '@/components/bits'
+import { BootScreen } from '@/components/boot-screen'
 import LoginScreen from './LoginScreen'
 import Opportunities from './pages/malek/Opportunities'
 import NgoDashboard from './pages/malek/NgoDashboard'
@@ -16,7 +19,8 @@ import Applications from './pages/ahmad/Applications'
 import Applicants from './pages/ahmad/Applicants'
 import Profile from './pages/ahmad/Profile'
 import Recommendations from './pages/tarek/Recommendations'
-import './App.css'
+import VolunteerDashboard from './pages/tarek/VolunteerDashboard'
+import OpportunityDetail from './pages/tarek/OpportunityDetail'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -83,15 +87,15 @@ export default function App() {
   }
 
   if (loading) {
-    return <div className="loading" role="status">Opening VolunteerLink…</div>
+    return <BootScreen />
   }
 
   if (!session) {
     return (
-      <div className="login-layout">
-        {error && <p role="alert">{error}</p>}
-        <LoginScreen />
-      </div>
+      <>
+        <LoginScreen sessionError={error} />
+        <Toaster position="bottom-right" />
+      </>
     )
   }
 
@@ -107,88 +111,50 @@ export default function App() {
     return allowed ? page : <Navigate to="/" replace />
   }
 
+  const roles = { isVolunteer, isNgo, isAdmin }
+
   return (
     <HashRouter>
-      <div className="app-shell">
-        <aside className="sidebar">
-          <NavLink className="brand" to="/">VolunteerLink<span>LEBANON</span></NavLink>
-          <p className="sidebar-caption">Small actions. Shared impact.</p>
+      <AppShell roles={roles} email={String(email)} groups={groups} busy={busy} onSignOut={logout}>
+        {!groups.length && (
+          <Notice>
+            You’re signed in. Your account has no application role yet.
+            Role-specific pages will appear once a role is assigned.
+          </Notice>
+        )}
 
-          <nav aria-label="Main navigation">
-            <NavLink to="/" end>Explore opportunities</NavLink>
-            {isVolunteer && (
-              <>
-                <NavLink to="/recommendations">Recommended for you</NavLink>
-                <NavLink to="/applications">My applications</NavLink>
-                <NavLink to="/profile">My profile</NavLink>
-              </>
-            )}
-            {isNgo && (
-              <>
-                <NavLink to="/ngo">NGO dashboard</NavLink>
-                <NavLink to="/applicants">Review applicants</NavLink>
-              </>
-            )}
-            {isAdmin && <NavLink to="/admin">NGO approvals</NavLink>}
-          </nav>
+        {error && <Notice tone="error">{error}</Notice>}
 
-          <div className="sidebar-footer">
-            <span className="eyebrow">YOUR ACCOUNT</span>
-            <p className="account-email">{String(email)}</p>
-            <span className="badge">
-              {groups.length ? groups.join(' · ') : 'No role assigned'}
-            </span>
-            <button className="secondary" onClick={logout} disabled={busy}>
-              {busy ? 'Signing out…' : 'Sign out'}
-            </button>
-          </div>
-        </aside>
-
-        <main className="workspace">
-          <header className="topbar">
-            <span>Community starts with you.</span>
-            <span className="badge">Lebanon</span>
-          </header>
-
-          <div className="hero">
-            <span className="eyebrow">TOGETHER, WE SHOW UP</span>
-            <h1>Your time can make<br />a difference.</h1>
-            <p>Connect with local NGOs. Put your skills into action.</p>
-          </div>
-
-          {!groups.length && (
-            <p className="notice">
-              You’re signed in. Your account has no application role yet.
-              Role-specific pages will appear once a role is assigned.
-            </p>
-          )}
-
-          {error && <p role="alert">{error}</p>}
-
-          <Routes>
-          <Route path="/" element={<Opportunities isVolunteer={isVolunteer} />} />
-            <Route path="/recommendations" element={
-              restricted(isVolunteer, <Recommendations />)
-            } />
-            <Route path="/applications" element={
-              restricted(isVolunteer, <Applications />)
-            } />
-            <Route path="/profile" element={
-              restricted(isVolunteer, <Profile />)
-            } />
-            <Route path="/ngo" element={
-              restricted(isNgo, <NgoDashboard />)
-            } />
-            <Route path="/applicants" element={
-              restricted(isNgo, <Applicants />)
-            } />
-            <Route path="/admin" element={
-              restricted(isAdmin, <AdminDashboard />)
-            } />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-      </div>
+        <Routes>
+          <Route path="/" element={
+            isVolunteer ? <VolunteerDashboard /> : <Opportunities isVolunteer={isVolunteer} />
+          } />
+          <Route path="/explore" element={<Opportunities isVolunteer={isVolunteer} />} />
+          <Route path="/opportunities/:opportunityId" element={
+            <OpportunityDetail isVolunteer={isVolunteer} isNgo={isNgo} />
+          } />
+          <Route path="/recommendations" element={
+            restricted(isVolunteer, <Recommendations />)
+          } />
+          <Route path="/applications" element={
+            restricted(isVolunteer, <Applications />)
+          } />
+          <Route path="/profile" element={
+            restricted(isVolunteer, <Profile />)
+          } />
+          <Route path="/ngo" element={
+            restricted(isNgo, <NgoDashboard />)
+          } />
+          <Route path="/applicants" element={
+            restricted(isNgo, <Applicants />)
+          } />
+          <Route path="/admin" element={
+            restricted(isAdmin, <AdminDashboard />)
+          } />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+      <Toaster position="bottom-right" />
     </HashRouter>
   )
 }

@@ -90,6 +90,34 @@ def refresh_volunteer_embedding(volunteer_id):
 
 # --- 1. ranking applicants (called by Ahmad's applicants code) ---
 
+# --- availability ---
+# Embeddings capture meaning well but hard constraints weakly, so availability is
+# also applied as a rule: when the opportunity's day/time is outside what the
+# volunteer chose, its score is multiplied by this factor. The text sent to Titan
+# carries the same information, so this only settles what the vectors can't.
+AVAILABILITY_MISMATCH = 0.85
+
+
+def availability_fit(volunteer_availability, start_at):
+    """True when the start fits the volunteer's chosen days/times, or when either
+    side says nothing about time. "emergency" is not a time slot, so it is ignored."""
+    wanted = {a for a in (volunteer_availability or []) if a != "emergency"}
+    slot = embeddings.availability_of(start_at)
+    if not wanted or not slot:
+        return True
+    return slot[0] in wanted or ("evenings" in slot and "evenings" in wanted)
+
+
+def apply_availability(ranked, fits):
+    """ranked: [(id, score | None)] from similarity.rank; fits: {id: bool}.
+    Lowers the scores that don't fit, then re-sorts the same way rank() does
+    (highest first, ties by id, unscored last in their original order)."""
+    adjusted = [(i, s if s is None or fits.get(i, True) else round(s * AVAILABILITY_MISMATCH, 4))
+                for i, s in ranked]
+    scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], x[0]))
+    return scored + [x for x in adjusted if x[1] is None]
+
+
 def rank_volunteers(opportunity_id, volunteer_ids):
     ids = list(dict.fromkeys(volunteer_ids))
     unranked = [{"volunteerId": v, "score": None} for v in ids]
@@ -107,7 +135,10 @@ def rank_volunteers(opportunity_id, volunteer_ids):
             (v, volunteer_vector(v, profiles.get(v), stored.get(v), budget) if v in profiles else None)
             for v in ids
         ]
-        return [{"volunteerId": v, "score": s} for v, s in similarity.rank(target, candidates)]
+        fits = {v: availability_fit(profiles[v].get("availability"), opportunity.get("startAt"))
+                for v in ids if v in profiles}
+        ranked = apply_availability(similarity.rank(target, candidates), fits)
+        return [{"volunteerId": v, "score": s} for v, s in ranked]
     except Exception as error:
         _log(f"rank_volunteers fell back to unranked: {type(error).__name__}")
         return unranked
@@ -163,7 +194,9 @@ def recommend(volunteer_id, limit):
     budget = [MAX_LAZY_EMBEDS]
     by_id = {o["opportunityId"]: o for o in opportunities}
     candidates = [(o["opportunityId"], opportunity_vector(o, budget)) for o in opportunities]
-    ranked = similarity.rank(target, candidates)
+    fits = {o["opportunityId"]: availability_fit(profile.get("availability"), o.get("startAt"))
+            for o in opportunities}
+    ranked = apply_availability(similarity.rank(target, candidates), fits)
     return {"items": [row(by_id[i], s) for i, s in ranked[:limit]],
             "ranked": True, "reason": None}
 

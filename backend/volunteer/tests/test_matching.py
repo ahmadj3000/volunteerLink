@@ -512,3 +512,78 @@ def test_store_attach_only_to_the_version_it_was_made_from(monkeypatch):
               "sourceTextHash": "h", "embeddedAt": "now"}
     assert store.attach_opportunity_embedding("o", "t1", record) is False
     assert table.calls[0]["ConditionExpression"] == "updatedAt = :u"
+
+
+# --- availability ---
+# Fixed future dates so the Beirut weekday/evening is known: 2030-01-05 is a Saturday.
+SAT_MORNING = "2030-01-05T08:00:00+00:00"   # Sat 10:00 Beirut
+TUE_MORNING = "2030-01-08T08:00:00+00:00"   # Tue 10:00 Beirut
+WED_EVENING = "2030-01-09T16:00:00+00:00"   # Wed 18:00 Beirut
+
+
+@pytest.mark.parametrize("wanted, start, fits", [
+    (["weekends"], SAT_MORNING, True),
+    (["weekends"], TUE_MORNING, False),
+    (["weekdays"], WED_EVENING, True),
+    (["evenings"], WED_EVENING, True),
+    (["evenings"], TUE_MORNING, False),
+    ([], TUE_MORNING, True),                 # no preference: everything fits
+    (["emergency"], TUE_MORNING, True),      # emergency is not a time slot
+    (["weekends", "emergency"], TUE_MORNING, False),
+    (["weekends"], "not a date", True),      # unknown time: never penalised
+])
+def test_availability_fit(wanted, start, fits):
+    assert service.availability_fit(wanted, start) is fits
+
+
+def test_weekend_volunteer_gets_the_weekend_shift_first(db, titan):
+    # Same title, skills and description, so the vectors are almost identical:
+    # availability has to decide the order.
+    add_opportunity(db, "weekday", "First aid station", ["first aid"], start=TUE_MORNING)
+    add_opportunity(db, "weekend", "First aid station", ["first aid"], start=SAT_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekends"]}
+
+    out = service.recommend("vol-1", 10)
+
+    assert [i["opportunityId"] for i in out["items"]] == ["weekend", "weekday"]
+    weekend, weekday = out["items"]
+    assert weekday["score"] < weekend["score"]
+
+
+def test_inconvenient_opportunities_are_listed_lower_not_dropped(db, titan):
+    add_opportunity(db, "weekday", "First aid station", ["first aid"], start=TUE_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekends"]}
+
+    items = service.recommend("vol-1", 10)["items"]
+
+    assert [i["opportunityId"] for i in items] == ["weekday"]
+    assert items[0]["score"] is not None
+
+
+def test_fitting_opportunity_keeps_the_plain_cosine_score(db, titan):
+    add_opportunity(db, "a", "First aid station", ["first aid"], start=TUE_MORNING)
+    profile = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekdays"]}
+    db.profiles["vol-1"] = profile
+
+    score = service.recommend("vol-1", 10)["items"][0]["score"]
+
+    expected = round(sum(x * y for x, y in zip(
+        word_vector(embeddings.profile_text(profile)),
+        word_vector(embeddings.opportunity_text(db.index["a"])),
+    )), 4)
+    assert score == expected
+
+
+def test_rank_volunteers_applies_availability_too(db, titan):
+    add_opportunity(db, "opp", "First aid station", ["first aid"], start=SAT_MORNING)
+    db.profiles["weekday"] = {"volunteerId": "weekday", "skills": ["first aid"], "availability": ["weekdays"]}
+    db.profiles["weekend"] = {"volunteerId": "weekend", "skills": ["first aid"], "availability": ["weekends"]}
+
+    ranked = service.rank_volunteers("opp", ["weekday", "weekend"])
+
+    assert [r["volunteerId"] for r in ranked] == ["weekend", "weekday"]
+
+
+def test_unscored_items_stay_last_after_adjustment():
+    out = service.apply_availability([("a", 0.9), ("b", None), ("c", 0.8)], {"a": False, "c": True})
+    assert out == [("c", 0.8), ("a", 0.765), ("b", None)]

@@ -128,6 +128,38 @@ def test_opportunity_text():
     assert text == "Title: Shelter kitchen\nSkills: cooking\nLocation: Tripoli\nDescription: Cook hot meals."
 
 
+def test_opportunity_text_adds_availability_from_start_time():
+    # Saturday 12 Dec 2026, 08:00 UTC = 10:00 in Beirut (winter, UTC+2).
+    text = embeddings.opportunity_text({
+        "title": "Beach clean-up", "skills": ["teamwork"], "location": "Saida",
+        "description": "Collect litter.", "startAt": "2026-12-12T08:00:00+00:00",
+    })
+    assert text == ("Title: Beach clean-up\nSkills: teamwork\nLocation: Saida\n"
+                    "Description: Collect litter.\nAvailability: weekends")
+
+
+@pytest.mark.parametrize("start, words", [
+    ("2026-12-08T09:00:00+00:00", ["weekdays"]),               # Tue 11:00 Beirut
+    ("2026-12-08T15:30:00+00:00", ["weekdays", "evenings"]),   # Tue 17:30 Beirut
+    ("2026-12-13T16:00:00+00:00", ["weekends", "evenings"]),   # Sun 18:00 Beirut
+    ("2027-07-06T14:30:00+00:00", ["weekdays", "evenings"]),   # summer, UTC+3: Tue 17:30
+    ("2027-07-06T13:30:00+00:00", ["weekdays"]),               # summer: Tue 16:30
+    ("2026-12-11T22:30:00+00:00", ["weekends"]),               # Fri 22:30 UTC = Sat 00:30 Beirut
+])
+def test_availability_uses_beirut_local_time(start, words):
+    assert embeddings.availability_of(start) == words
+
+
+@pytest.mark.parametrize("bad", [None, "", "not a date", 42])
+def test_availability_ignores_missing_or_bad_dates(bad):
+    assert embeddings.availability_of(bad) == []
+
+
+def test_availability_changes_the_hash_so_old_vectors_get_remade():
+    opp = {"title": "Kitchen", "startAt": "2026-12-12T08:00:00+00:00"}
+    assert embeddings.text_hash(embeddings.opportunity_text(opp)) != embeddings.text_hash("Title: Kitchen")
+
+
 def test_hash_changes_with_text():
     assert embeddings.text_hash("a") == embeddings.text_hash("a")
     assert embeddings.text_hash("a") != embeddings.text_hash("b")

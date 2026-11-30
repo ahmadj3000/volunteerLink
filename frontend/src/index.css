@@ -1,22 +1,196 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --color-band: var(--band);
+    --color-band-foreground: var(--band-foreground);
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
 :root {
-  font-family: Inter, system-ui, sans-serif;
-  color: #183b32;
-  background: #f3f6f2;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+    /* VolunteerLink forest green (#24664e) is the single accent. Neutrals are cool slate. */
+    --background: oklch(0.975 0.004 165);
+    --foreground: oklch(0.21 0.02 200);
+    --card: oklch(0.995 0.002 165);
+    --card-foreground: oklch(0.21 0.02 200);
+    --popover: oklch(0.995 0.002 165);
+    --popover-foreground: oklch(0.21 0.02 200);
+    --primary: oklch(0.45 0.08 165);
+    --primary-foreground: oklch(0.985 0.005 165);
+    --secondary: oklch(0.945 0.018 165);
+    --secondary-foreground: oklch(0.33 0.06 165);
+    --muted: oklch(0.955 0.006 180);
+    --muted-foreground: oklch(0.5 0.02 200);
+    --accent: oklch(0.945 0.018 165);
+    --accent-foreground: oklch(0.33 0.06 165);
+    --destructive: oklch(0.56 0.19 27);
+    --border: oklch(0.915 0.008 180);
+    --input: oklch(0.88 0.01 180);
+    --ring: oklch(0.45 0.08 165);
+    --chart-1: oklch(0.45 0.08 165);
+    --chart-2: oklch(0.6 0.09 165);
+    --chart-3: oklch(0.72 0.07 165);
+    --chart-4: oklch(0.82 0.05 165);
+    --chart-5: oklch(0.9 0.03 165);
+    --radius: 0.75rem;
+    --sidebar: oklch(0.995 0.002 165);
+    --sidebar-foreground: oklch(0.3 0.02 200);
+    --sidebar-primary: oklch(0.45 0.08 165);
+    --sidebar-primary-foreground: oklch(0.985 0.005 165);
+    --sidebar-accent: oklch(0.945 0.018 165);
+    --sidebar-accent-foreground: oklch(0.33 0.06 165);
+    --sidebar-border: oklch(0.915 0.008 180);
+    --sidebar-ring: oklch(0.45 0.08 165);
+    --band: oklch(0.38 0.075 165);
+    --band-foreground: oklch(0.97 0.01 165);
 }
 
-* {
-  box-sizing: border-box;
+.dark {
+    --background: oklch(0.17 0.012 200);
+    --foreground: oklch(0.95 0.006 165);
+    --card: oklch(0.215 0.014 200);
+    --card-foreground: oklch(0.95 0.006 165);
+    --popover: oklch(0.215 0.014 200);
+    --popover-foreground: oklch(0.95 0.006 165);
+    --primary: oklch(0.7 0.11 165);
+    --primary-foreground: oklch(0.17 0.03 165);
+    --secondary: oklch(0.29 0.035 165);
+    --secondary-foreground: oklch(0.88 0.05 165);
+    --muted: oklch(0.26 0.012 200);
+    --muted-foreground: oklch(0.72 0.015 200);
+    --accent: oklch(0.29 0.035 165);
+    --accent-foreground: oklch(0.88 0.05 165);
+    --destructive: oklch(0.7 0.17 25);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.7 0.11 165);
+    --chart-1: oklch(0.7 0.11 165);
+    --chart-2: oklch(0.6 0.09 165);
+    --chart-3: oklch(0.5 0.07 165);
+    --chart-4: oklch(0.4 0.05 165);
+    --chart-5: oklch(0.32 0.03 165);
+    --sidebar: oklch(0.195 0.013 200);
+    --sidebar-foreground: oklch(0.88 0.008 165);
+    --sidebar-primary: oklch(0.7 0.11 165);
+    --sidebar-primary-foreground: oklch(0.17 0.03 165);
+    --sidebar-accent: oklch(0.29 0.035 165);
+    --sidebar-accent-foreground: oklch(0.9 0.05 165);
+    --sidebar-border: oklch(1 0 0 / 8%);
+    --sidebar-ring: oklch(0.7 0.11 165);
+    --band: oklch(0.3 0.055 165);
+    --band-foreground: oklch(0.96 0.01 165);
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
 }
 
-button,
-input {
-  font: inherit;
+/* Header band texture, like the reference's diagonal hatching. */
+.band-texture {
+  background-color: var(--band);
+  background-image:
+    /* white fade toward the bottom edge */
+    linear-gradient(to bottom, transparent 40%, oklch(1 0 0 / 0.45) 100%),
+    /* hatching at about 70 degrees from horizontal */
+    repeating-linear-gradient(
+      110deg,
+      oklch(1 0 0 / 0.035) 0 2px,
+      transparent 2px 14px
+    );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Boot screen (shown while the Cognito session is restored).
+   CSS animations keep running while the main thread restores the session. */
+.vl-boot {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Wait 150ms before showing, so a fast session restore never flashes. */
+  animation: vl-boot-in 320ms var(--ease-out-strong) 150ms both;
+}
+
+@keyframes vl-boot-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.vl-boot-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.vl-boot-sweep {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--primary);
+  /* Constant motion, so linear; translate percentages follow the sweep's own width. */
+  animation: vl-boot-sweep 1.1s linear infinite;
+}
+
+@keyframes vl-boot-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No moving bar: a calm, static fill instead. */
+  .vl-boot-sweep { animation: none; width: 100%; opacity: 0.35; transform: none; }
 }

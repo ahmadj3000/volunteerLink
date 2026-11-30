@@ -1,11 +1,30 @@
 import { useState } from 'react'
+import { startOfDay } from 'date-fns'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { Notice } from '@/components/bits'
+import { DateTimePicker } from '@/components/date-time-picker'
+import { SkillsInput } from '@/components/skills-input'
 import { ngoApi } from '../../lib/ngo-api'
 
 const initialForm = {
   title: '',
   description: '',
   location: '',
-  skills: '',
+  skills: [],
   startAt: '',
   endAt: '',
   capacity: '10',
@@ -18,34 +37,38 @@ function localDate(value) {
   return shifted.toISOString().slice(0, 16)
 }
 
-export default function PostOpportunity({ opportunity = null, onSaved, onCancel }) {
-  const editing = Boolean(opportunity)
-  const [form, setForm] = useState(() => opportunity ? {
+function formFor(opportunity) {
+  return opportunity ? {
     title: opportunity.title,
     description: opportunity.description,
     location: opportunity.location,
-    skills: (opportunity.skills || []).join(', '),
+    skills: opportunity.skills || [],
     startAt: localDate(opportunity.startAt),
     endAt: localDate(opportunity.endAt),
     capacity: String(opportunity.capacity),
     isCrisis: Boolean(opportunity.isCrisis),
-  } : initialForm)
+  } : initialForm
+}
+
+/**
+ * Post (no `opportunity`) or edit (with `opportunity`) in a dialog opened by `trigger`.
+ * Calls onSaved(opportunity) with the API's saved copy.
+ */
+export default function PostOpportunity({ opportunity = null, onSaved, trigger }) {
+  const editing = Boolean(opportunity)
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState(() => formFor(opportunity))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [created, setCreated] = useState(null)
 
   function change(event) {
-    const { name, value, type, checked } = event.target
-    setForm((previous) => ({
-      ...previous,
-      [name]: type === 'checkbox' ? checked : value,
-    }))
+    const { name, value } = event.target
+    setForm((previous) => ({ ...previous, [name]: value }))
   }
 
   async function submit(event) {
     event.preventDefault()
     setError('')
-    setCreated(null)
 
     const start = new Date(form.startAt)
     const end = new Date(form.endAt)
@@ -60,7 +83,7 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
       return
     }
 
-    const skills = form.skills.split(',').map((skill) => skill.trim()).filter(Boolean)
+    const skills = form.skills.map((skill) => skill.trim()).filter(Boolean)
     if (skills.length > 30 || skills.some((skill) => skill.length > 80)) {
       setError('Enter up to 30 skills, each at most 80 characters.')
       return
@@ -85,12 +108,10 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
           ...(editing ? { expectedUpdatedAt: opportunity.updatedAt } : {}),
         }),
       })
-      if (editing) {
-        onSaved(data.opportunity)
-      } else {
-        setCreated(data.opportunity)
-        setForm(initialForm)
-      }
+      onSaved?.(data.opportunity)
+      setOpen(false)
+      if (!editing) setForm(initialForm)
+      toast.success(editing ? `Updated: ${data.opportunity.title}` : `Posted: ${data.opportunity.title}`)
     } catch (error) {
       setError(error.message)
     } finally {
@@ -99,67 +120,98 @@ export default function PostOpportunity({ opportunity = null, onSaved, onCancel 
   }
 
   return (
-    <section style={{ borderTop: '1px solid #ddd', marginTop: 24, paddingTop: 20 }}>
-      <h3>{editing ? 'Edit opportunity' : 'Post an opportunity'}</h3>
-      <p>Dates use your device’s local time and are stored in UTC.</p>
-      <form onSubmit={submit} style={{ display: 'grid', gap: '1rem', maxWidth: 600 }}>
-        <fieldset disabled={busy} style={{ border: 0, padding: 0, display: 'grid', gap: '1rem' }}>
-          <label>
-            Title
-            <input name="title" value={form.title} onChange={change}
-              minLength={2} maxLength={160} required />
-          </label>
-          <label>
-            Description
-            <textarea name="description" value={form.description} onChange={change}
-              minLength={10} maxLength={4000} rows={5} required
-              style={{ display: 'block', width: '100%' }} />
-          </label>
-          <label>
-            Location in Lebanon
-            <input name="location" value={form.location} onChange={change}
-              minLength={2} maxLength={160} required />
-          </label>
-          <label>
-            Required skills, separated by commas
-            <input name="skills" value={form.skills} onChange={change}
-              placeholder="first aid, driving" maxLength={2429} />
-          </label>
-          <label>
-            Start
-            <input type="datetime-local" name="startAt"
-              value={form.startAt} onChange={change} required />
-          </label>
-          <label>
-            End
-            <input type="datetime-local" name="endAt"
-              value={form.endAt} onChange={change} required />
-          </label>
-          <label>
-            Volunteer capacity
-            <input type="number" name="capacity" min={1} max={10000} step={1}
-              value={form.capacity} onChange={change} required />
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input type="checkbox" name="isCrisis" checked={form.isCrisis}
-              onChange={change} style={{ width: 'auto' }} />
-            Urgent crisis-response opportunity
-          </label>
-          <button type="submit">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return
+        if (next) {
+          setForm(formFor(opportunity))
+          setError('')
+        }
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger render={trigger} />
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{editing ? 'Edit opportunity' : 'Post an opportunity'}</DialogTitle>
+          <DialogDescription>Dates use your device’s local time and are stored in UTC.</DialogDescription>
+        </DialogHeader>
+
+        <form id="opportunity-form" onSubmit={submit}>
+          <fieldset disabled={busy} className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="o-title">Title</Label>
+              <Input id="o-title" name="title" value={form.title} onChange={change}
+                minLength={2} maxLength={160} required />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="o-description">Description</Label>
+              <Textarea id="o-description" name="description" value={form.description} onChange={change}
+                minLength={10} maxLength={4000} rows={4} required />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+              <div className="grid gap-2">
+                <Label htmlFor="o-location">Location in Lebanon</Label>
+                <Input id="o-location" name="location" value={form.location} onChange={change}
+                  minLength={2} maxLength={160} required />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="o-capacity">Volunteer capacity</Label>
+                <Input id="o-capacity" type="number" name="capacity" min={1} max={10000} step={1}
+                  value={form.capacity} onChange={change} required />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="o-start">Start</Label>
+              <DateTimePicker
+                id="o-start"
+                value={form.startAt}
+                disabled={busy}
+                minDate={startOfDay(new Date())}
+                onChange={(startAt) => setForm((f) => ({
+                  ...f,
+                  startAt,
+                  // Keep the end on or after the start by moving it along when needed.
+                  endAt: f.endAt && f.endAt < startAt ? startAt : f.endAt,
+                }))}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="o-end">End</Label>
+              <DateTimePicker
+                id="o-end"
+                value={form.endAt}
+                disabled={busy}
+                defaultTime="17:00"
+                minDate={startOfDay(form.startAt ? new Date(form.startAt) : new Date())}
+                onChange={(endAt) => setForm((f) => ({ ...f, endAt }))}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="o-skills">Required skills</Label>
+              <SkillsInput id="o-skills" value={form.skills} maxLength={80} disabled={busy}
+                onChange={(skills) => setForm((f) => ({ ...f, skills }))}
+                placeholder="e.g. first aid, then a comma" />
+              <p className="text-xs text-muted-foreground">Press comma or Enter after each skill.</p>
+            </div>
+            <label className="flex items-center justify-between gap-4 rounded-[10px] border p-3">
+              <span>
+                <span className="block text-sm font-medium">Urgent crisis-response opportunity</span>
+                <span className="text-xs text-muted-foreground">Shows a crisis label to volunteers.</span>
+              </span>
+              <Switch checked={form.isCrisis} onCheckedChange={(isCrisis) => setForm((f) => ({ ...f, isCrisis }))} />
+            </label>
+            {error && <Notice tone="error">{error}</Notice>}
+          </fieldset>
+        </form>
+
+        <DialogFooter>
+          <Button type="submit" form="opportunity-form" disabled={busy}>
             {busy ? 'Saving…' : editing ? 'Save changes' : 'Post opportunity'}
-          </button>
-          {editing && (
-            <button type="button" onClick={onCancel}>Cancel editing</button>
-          )}
-        </fieldset>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      {created && (
-        <div role="status">
-          <p><strong>Posted successfully: {created.title}</strong></p>
-          <p>Opportunity ID: {created.opportunityId}</p>
-        </div>
-      )}
-    </section>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

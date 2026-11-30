@@ -20,7 +20,7 @@ and every caller falls back to "no vector" (unranked results).
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import boto3
 from botocore.config import Config
@@ -75,13 +75,48 @@ def profile_text(profile):
     ])
 
 
+def _last_sunday(year, month):
+    # The last day of `month`, stepped back to a Sunday.
+    day = (datetime(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1))
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
+def _beirut_time(moment):
+    """UTC -> Lebanon local time without a tz database (the slim container has none).
+    Lebanon is UTC+2, and UTC+3 from the last Sunday of March to the last Sunday of October."""
+    utc = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    summer = _last_sunday(utc.year, 3) <= utc < _last_sunday(utc.year, 10)
+    return utc + timedelta(hours=3 if summer else 2)
+
+
+def availability_of(start_at):
+    """The volunteer-availability words that fit an opportunity's start, e.g.
+    ["weekends"] or ["weekdays", "evenings"]. Uses the same words as the profile
+    form, so "Availability: weekends" on both sides lands close in vector space."""
+    try:
+        moment = datetime.fromisoformat(str(start_at))
+    except (TypeError, ValueError):
+        return []
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    local = _beirut_time(moment)
+    words = ["weekends" if local.weekday() >= 5 else "weekdays"]
+    if local.hour >= 17:
+        words.append("evenings")
+    return words
+
+
 def opportunity_text(opportunity):
-    """From the vl-opportunities fields (Malek's schema)."""
+    """From the vl-opportunities fields (Malek's schema). The start time becomes an
+    "Availability" line so a volunteer's availability can actually affect ranking."""
     return _lines([
         ("Title", opportunity.get("title")),
         ("Skills", opportunity.get("skills")),
         ("Location", opportunity.get("location")),
         ("Description", opportunity.get("description")),
+        # Last line on purpose: in a live Titan check this position let availability
+        # pick the right top opportunity for all four volunteer types tested.
+        ("Availability", availability_of(opportunity.get("startAt"))),
     ])
 
 
