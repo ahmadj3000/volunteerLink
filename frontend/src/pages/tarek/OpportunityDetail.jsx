@@ -295,7 +295,14 @@ function CloseOpportunity({ opportunity, disabled, onClosed }) {
   )
 }
 
-export default function OpportunityDetail({ isVolunteer = false, isNgo = false }) {
+// Keyed by the id so moving from one opportunity to another starts from a clean page
+// instead of showing the previous opportunity while the next one loads (or is not found).
+export default function OpportunityDetail(props) {
+  const { opportunityId } = useParams()
+  return <OpportunityDetailPage key={opportunityId} {...props} />
+}
+
+function OpportunityDetailPage({ isVolunteer = false, isNgo = false }) {
   const { opportunityId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
