@@ -856,6 +856,7 @@ link to the page. Lint + build pass; browser test pending (local `npm run dev`).
   second from an outdated browser tab was refused.
 - Confirmed the full opportunity displays 1 / 1 and disables Accept.
 - Reminder, expiry, and event-reminder verification remains with Ahmad.
+  (All three since verified live; see "Workflow paths verified live" below.)
 
 ---
 
@@ -1044,3 +1045,161 @@ Account: Volunteer (170813308606). Region: us-east-1. Details: `docs/matching.md
 **Known quirk:** "test" lists made-up skills ("sskkd", "sodk"). Against the junk test profile they get about 0.46 credit, so its live score (0.4618) is inflated. Real profiles are not affected the same way, but gibberish skills are not filtered.
 
 **Tests:** Volunteer 230 passed, NGO 54 passed.
+
+## Workflow paths verified live: NGO reminder, expiry, event reminder — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer (170813308606). Region: us-east-1. Times are UTC.
+
+**Timings: not shortened.** `Config.decisionTimeoutSeconds` stayed at 172800 (48 h) throughout; the live
+definition was compared with `infra/workflow/application-workflow.asl.json` and matches. The setting is
+shared by every new application, so shortening it would also have hit real applications. The reminder and
+expiry run below used the real 48 h timers. The event-reminder test used the real rule (start − 24 h) with
+an event starting 24 h 8 min after the test began, so nothing needed restoring.
+
+### 1–2. NGO reminder, then expiry with volunteer email (real application, real timers)
+
+- Execution `1b6c7bd9-db8c-54b9-0511-5897bd2d3fa7_248742f7-eed4-2afd-8a23-fae63960dff0`
+  for application `9375ab70-f0c5-4598-84c5-7ebc2c554483_c4d81438-…` ("Capacity limit test", never decided).
+
+| Time (UTC) | State | Email worker log |
+|---|---|---|
+| 2026-11-26 23:23:28 | `Claim` → `NotifyNgoAndWait` | 23:23:29.042 `sent ngo_new_applicant` |
+| 2026-11-28 23:23:28 | `CheckAfterFirstWait` → `StillPendingAfterFirstWait` → `RemindNgoAndWait` | 23:23:32.096 `sent ngo_reminder` (to the NGO contact) |
+| 2026-11-30 23:23:28 | `CheckAfterSecondWait` → `StillPendingAfterSecondWait` → `Expire` → `NotifyExpired` | 23:23:32.396 `sent expired` (to the volunteer) |
+
+- Execution SUCCEEDED, stopped 2026-11-30 23:23:29.
+- Final row: `status = expired`, `expiredAt = 2026-11-30T23:23:28.739Z`.
+- Delivery: the worker logs `sent` only after SES `SendEmail` succeeds. SES send statistics show delivery
+  attempts in the 2026-11-28 23:19 and 2026-11-30 23:19 buckets with 0 bounces, rejects and complaints.
+
+### 3. Accepted volunteer's event reminder (test application, SES mailbox simulator)
+
+- **Method:** a row was inserted straight into `vl-applications`, the same fields the API writes, with
+  `status = pending` and ids `wftest-1796087870_wfvol-1796087870` (they match no real NGO or volunteer list).
+  `opportunityStartAt = 2026-12-02T01:25:50Z`. Both email addresses were `success@simulator.amazonses.com`,
+  so no person was emailed. Acceptance was made by updating the row (`pending → accepted`), the same
+  stream change the API's decision makes. The API's apply and decide steps themselves were verified
+  earlier (see "Application workflow").
+- Script: `wf_event_reminder.py` (session scratchpad, not committed). Everything after the insert is the
+  live chain: stream → pipe → bus → Step Functions → SQS → `vl-email-worker` → SES, and the relay.
+- Execution `9672da6b-8332-6fca-0161-0b196177099f_003329cf-be7a-096d-37fe-1529a8caf430`.
+
+| Time (UTC) | Step | Email worker log |
+|---|---|---|
+| 01:17:52 | row inserted (pending) | |
+| 01:17:54.9 | `Config` → `Claim` → `NotifyNgoAndWait` | 01:17:58.605 `sent ngo_new_applicant` |
+| 01:17:59 | row updated to accepted; relay returned the token | |
+| 01:18:00.2 | `NotifyVolunteer` → `WasAccepted` → `ComputeReminderTime` → `ReminderStillAhead` → `WaitUntilReminder` | 01:18:00.541 `sent decision` |
+| 01:25:50.4 | `EventReminder` (exactly start − 24 h) → `Done` | 01:25:53.687 `sent event_reminder` |
+
+- Execution SUCCEEDED at 01:25:50. Final row status `accepted`. `vl-email-dlq` = 0, `vl-events-dlq` = 0.
+- Cleanup: the test row was deleted (stream REMOVE events are not matched by the pipe filter).
+- Three real accepted applications are still waiting for their reminders: 2026-12-04 07:00,
+  2026-12-14 23:19 and 2026-12-25 11:22.
+
+**Result: all five email types verified on live AWS:** `ngo_new_applicant`, `ngo_reminder`, `decision`,
+`expired`, `event_reminder`.
+
+## Recommendations API performance test — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer (170813308606). Endpoint `GET /me/recommendations?limit=10`. Raw results:
+`perf-results.json` and `perf-embed.json`; scripts `perf.py` and `bench_scale.py` (session scratchpad, not committed).
+
+**Setup**
+- Backend: `vl-volunteer-api:9` (`v7-soft-skills`), 1 Fargate task, 0.25 vCPU, 512 MB, x86_64.
+- API Gateway stage throttle: 10 rps steady, burst 20, shared by all users on the stage.
+- Index: 9 rows in `vl-opportunity-index`, 3 open, **2 recommendable** (open and not started). Each request
+  scans 9 rows and scores 2. All opportunity and skill vectors were already stored.
+- User: a temporary volunteer, `vl-perftest-…@example.com`, created with `AdminCreateUser` (no email sent),
+  with a realistic profile (paramedic, Beirut, 3 skills). The user, the profile row and the embedding row
+  were deleted afterwards; `list-users` returns 0 matches.
+- Client: one Windows PC in Lebanon calling us-east-1 over kept-alive HTTPS (httpx, thread pool).
+  All times below are client-side and include about 150 ms of network round trip.
+
+**Results (client-side, ms)**
+
+| Phase | Requests | Concurrency | 200 | 429 | 5xx / errors | p50 | p95 | p99 | max | Offered rps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Network floor (401 at authorizer, no backend) | 40 | 1 | – | – | 0 | 149 | 233 | – | 250 | – |
+| Cached vectors | 60 | 1 | 60 | 0 | 0 | 204 | 275 | 318 | 336 | 4.7 |
+| Cached vectors | 100 | 5 | 96 | 4 | 0 | 185 | 293 | 641 | 717 | 23.5 |
+| Cached vectors | 100 | 10 | 85 | 15 | 0 | 299 | 649 | 841 | 1021 | 30.4 |
+| Generates an embedding (profile changed before each GET) | 30 | 1 | 30 | 0 | 0 | 381 | 459 | 499 | 506 | 1.7 |
+
+- **Embedding requests:** each GET followed a saved profile change, so it made exactly one Titan call.
+  CloudWatch shows 31 `Invocations` for the run (30 plus the first call), with 0 client errors, server
+  errors and throttles. Titan's own latency was p50 133 ms and p95 151 ms. An embedding adds about
+  180 ms at p95 over the cached path.
+  - An earlier 20-request run was discarded: one profile PUT was throttled (429) and not checked, so
+    only 19 of its GETs embedded. The re-run retries throttled PUTs.
+- **First request for a new profile:** 492 ms and 674 ms (two runs). **Profile PUT:** p50 168 ms.
+- **Server side (API Gateway metrics, first run window):** `IntegrationLatency` p50 22 ms, p95 304 ms,
+  p99 571 ms. 5xx = 0. Peak ECS CPU 33.6% (1-minute max); memory 16.6%.
+- **Failures:** none from the backend (0 5xx, 0 network errors, every 200 was `ranked: true`). All 19
+  failed requests were 429s from API Gateway throttling, above about 10 rps once the burst of 20 was used up.
+
+**Scaling beyond the live data (offline benchmark, not live).** This runs the real `service.recommend()`
+code with the test suite's in-memory store, random 512-d vectors, 3 skills per opportunity and every
+vector pre-stored. It measures ranking CPU only, single-threaded, on an AMD desktop CPU (16 threads):
+
+| Open opportunities | 10 | 100 | 500 | 1,000 | 2,000 | 5,000 |
+|---|---|---|---|---|---|---|
+| p50 ms | 6.5 | 55 | 272 | 527 | 1,053 | 2,645 |
+| p95 ms | 9.5 | 65 | 318 | 621 | 1,114 | 2,701 |
+
+- About 0.53 ms per open opportunity, linear, with 0 Titan calls. A 0.25 vCPU Fargate task will be
+  slower; that was not measured.
+- DynamoDB is not included. A live row is about 2.6 KB plus 2 KB per required skill (512 float32 values
+  per vector), so a 3-skill row is about 9 KB. The `Scan` reads closed rows too, because the filter
+  applies after the read. 1,000 rows is therefore about 9 MB, or at least 9 sequential 1 MB pages per request.
+
+**Conclusions for the scalability analysis**
+1. At today's size (2 recommendable opportunities), the backend takes about 22 ms at the median. What
+   users see is mostly network distance to us-east-1.
+2. The first limit reached is the API Gateway throttle (10 rps, burst 20, stage-wide), not the backend:
+   CPU peaked at 34% at about 30 rps offered. Raising throughput means raising the stage throttle first,
+   then adding tasks.
+3. Embeddings cost one Titan call (about 130–150 ms) only when a profile changes. Opportunity and skill
+   vectors are made at NGO sync time, so page loads normally don't call Titan.
+4. The linear scan becomes the bottleneck at a few hundred open opportunities: about 0.5 s of CPU per
+   request at 1,000 on a fast desktop, more on 0.25 vCPU, plus multi-page scans. Next steps would be a
+   status-keyed query (a GSI on `status`) instead of `Scan`, then a precomputed top-N per volunteer or a
+   vector index.
+
+**Not tested:** many users embedding at once (Bedrock quotas), more than one task or autoscaling,
+sustained load, and a client close to us-east-1.
+
+## Full feature test through the live APIs — Tarek Kaadan — 2026-12-01
+
+Script `e2e.py` (session scratchpad, not committed): 61 checks across all three roles, run against
+the live NGO and Volunteer APIs. **Result: 61/61 passed** (run 2, 01:40 UTC).
+
+- **Users:** five temporary users made through the real `SignUp` + `AdminConfirmSignUp`, so the
+  post-confirmation trigger assigned the groups. The admin group was added by hand to one of them,
+  because sign-up can never create an admin. Emails were marked verified, as a real user's code
+  entry does. Every address was `success+…@simulator.amazonses.com`, so no person was emailed.
+- **Covered:**
+  - **Sign-up:** volunteer and ngo groups assigned; a sign-up claiming "admin" gets no group and is refused admin routes.
+  - **NGO:** registration (pending, duplicate 409); a pending or rejected NGO cannot post; admin lists,
+    approves and rejects NGOs; post (a past start gets 422), list, edit, a stale edit gets 409, another
+    NGO's edit gets 403; close.
+  - **Volunteer:** Explore lists the new post; recommendations without a profile come back unranked,
+    not as an error; profile validation (unknown field 400); profile save and read.
+  - **Recommendations:** the post appeared after the NGO sync, the medic scored 0.6308 and the teacher
+    0.1821; the closed post left recommendations.
+  - **Applications:** apply without a profile 409, apply 201, duplicate 409, unknown field 400, an NGO
+    cannot apply, internal fields hidden.
+  - **NGO review:** applicants ranked best match first; another NGO is refused (403); accept; capacity 1
+    refuses the second accept (409); reject; re-deciding 409.
+  - **Statuses and admin tools:** the volunteer sees accepted or rejected; applying to a closed post
+    gets 409; admin resync works and an NGO cannot resync.
+- **Workflow:** for each application, worker logs `sent ngo_new_applicant` and `sent decision`. The
+  rejected run SUCCEEDED; the accepted run reached `WaitUntilReminder` and was then stopped (cleanup).
+  DLQs 0.
+- **Run 1 (60/61):** the decision emails were skipped with "no recipient". That run's users were
+  confirmed by admin, so `email_verified` stayed false, and `ngo_client.get_volunteer_email` correctly
+  returns only verified emails. This is expected behaviour, not a bug.
+- **Cleanup (checked):** 0 test users, NGOs, opportunities (NGO table and index), applications or
+  profiles left.
+- **Not covered here:** the browser UI itself (no browser in this session), password reset, and email
+  verification codes.

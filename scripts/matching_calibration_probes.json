@@ -1,0 +1,913 @@
+{
+  "_about": "Calibration probes for the displayed match %. For each opportunity: an ideal volunteer, then controlled variants that each change one thing. Target bands (percent, inclusive) were written before any scores were seen. Tiers in the UI: Strong >= 70, Good >= 55, Fair >= 40, Low < 40. Times are UTC; Beirut is UTC+2 in January. Terse variants (added after a live check showed many real profiles have no bio) drop the bio: users often fill in only skills and availability. noskill_* cases (added after review) are opportunities that list no skills: a fitting volunteer should still read well, an unrelated one must not.",
+  "targets": {
+    "ideal": [
+      85,
+      100
+    ],
+    "avail_miss": [
+      70,
+      95
+    ],
+    "loc_miss": [
+      70,
+      97
+    ],
+    "avail_loc_miss": [
+      55,
+      90
+    ],
+    "half_skills": [
+      50,
+      85
+    ],
+    "synonyms": [
+      45,
+      85
+    ],
+    "unrelated": [
+      0,
+      35
+    ],
+    "terse_ideal": [
+      80,
+      100
+    ],
+    "terse_half": [
+      45,
+      85
+    ],
+    "terse_unrelated": [
+      0,
+      35
+    ],
+    "noskill_fit": [
+      65,
+      100
+    ],
+    "noskill_unrelated": [
+      0,
+      40
+    ]
+  },
+  "cases": [
+    {
+      "opportunity": {
+        "id": "p1",
+        "title": "First aid station at the Beirut Spring Festival",
+        "skills": [
+          "first aid",
+          "cpr"
+        ],
+        "location": "Beirut",
+        "description": "Staff a first aid tent, treat minor injuries and call ambulances when needed.",
+        "startAt": "2030-01-12T08:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Red Cross trained first aider, I have worked first aid tents at public events."
+        },
+        "avail_miss": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Red Cross trained first aider, I have worked first aid tents at public events."
+        },
+        "loc_miss": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "Red Cross trained first aider, I have worked first aid tents at public events."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Tripoli",
+          "bio": "Red Cross trained first aider, I have worked first aid tents at public events."
+        },
+        "half_skills": {
+          "skills": [
+            "first aid"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "I took a first aid course and want to help at events."
+        },
+        "synonyms": {
+          "skills": [
+            "paramedic",
+            "emergency medicine"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Paramedic on an ambulance crew for four years."
+        },
+        "unrelated": {
+          "skills": [
+            "graphic design",
+            "photoshop"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Freelance designer making posters and social media visuals."
+        },
+        "terse_ideal": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        },
+        "terse_half": {
+          "skills": [
+            "first aid"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "graphic design",
+            "photoshop"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p2",
+        "title": "Evening English classes for refugee children",
+        "skills": [
+          "teaching",
+          "english"
+        ],
+        "location": "Tripoli",
+        "description": "Teach basic English to primary school children in a shelter, after their school day.",
+        "startAt": "2030-01-09T16:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "teaching",
+            "english"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli",
+          "bio": "English teacher at a primary school, I love working with kids."
+        },
+        "avail_miss": {
+          "skills": [
+            "teaching",
+            "english"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "English teacher at a primary school, I love working with kids."
+        },
+        "loc_miss": {
+          "skills": [
+            "teaching",
+            "english"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut",
+          "bio": "English teacher at a primary school, I love working with kids."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "teaching",
+            "english"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "English teacher at a primary school, I love working with kids."
+        },
+        "half_skills": {
+          "skills": [
+            "english"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli",
+          "bio": "Fluent English speaker, studied literature at university."
+        },
+        "synonyms": {
+          "skills": [
+            "tutoring",
+            "esl"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli",
+          "bio": "I tutor kids in English as a second language."
+        },
+        "unrelated": {
+          "skills": [
+            "plumbing",
+            "electrical work"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli",
+          "bio": "Handyman fixing pipes and wiring in homes."
+        },
+        "terse_ideal": {
+          "skills": [
+            "teaching",
+            "english"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli"
+        },
+        "terse_half": {
+          "skills": [
+            "english"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "plumbing",
+            "electrical work"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Tripoli"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p3",
+        "title": "Drive food parcels to villages in the South",
+        "skills": [
+          "driving",
+          "logistics"
+        ],
+        "location": "Saida",
+        "description": "Drive a van from the Saida warehouse and deliver food parcels to families in nearby villages.",
+        "startAt": "2030-01-10T07:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "driving",
+            "logistics"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida",
+          "bio": "I have a van licence and used to coordinate deliveries for a supermarket."
+        },
+        "avail_miss": {
+          "skills": [
+            "driving",
+            "logistics"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Saida",
+          "bio": "I have a van licence and used to coordinate deliveries for a supermarket."
+        },
+        "loc_miss": {
+          "skills": [
+            "driving",
+            "logistics"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Zahle",
+          "bio": "I have a van licence and used to coordinate deliveries for a supermarket."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "driving",
+            "logistics"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Zahle",
+          "bio": "I have a van licence and used to coordinate deliveries for a supermarket."
+        },
+        "half_skills": {
+          "skills": [
+            "driving"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida",
+          "bio": "I drive every day and have my own car."
+        },
+        "synonyms": {
+          "skills": [
+            "truck driver",
+            "delivery"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida",
+          "bio": "Professional delivery driver for ten years."
+        },
+        "unrelated": {
+          "skills": [
+            "piano",
+            "music theory"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida",
+          "bio": "Music student who plays piano at weddings."
+        },
+        "terse_ideal": {
+          "skills": [
+            "driving",
+            "logistics"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida"
+        },
+        "terse_half": {
+          "skills": [
+            "driving"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "piano",
+            "music theory"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Saida"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p4",
+        "title": "Cook hot meals at a community kitchen",
+        "skills": [
+          "cooking",
+          "food safety"
+        ],
+        "location": "Beirut",
+        "description": "Prepare large batches of hot meals for displaced families in Bourj Hammoud.",
+        "startAt": "2030-01-13T08:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "cooking",
+            "food safety"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Line cook at a restaurant, certified in food hygiene, used to cooking in bulk."
+        },
+        "avail_miss": {
+          "skills": [
+            "cooking",
+            "food safety"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Line cook at a restaurant, certified in food hygiene, used to cooking in bulk."
+        },
+        "loc_miss": {
+          "skills": [
+            "cooking",
+            "food safety"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Jounieh",
+          "bio": "Line cook at a restaurant, certified in food hygiene, used to cooking in bulk."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "cooking",
+            "food safety"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Jounieh",
+          "bio": "Line cook at a restaurant, certified in food hygiene, used to cooking in bulk."
+        },
+        "half_skills": {
+          "skills": [
+            "cooking"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "I cook for my big family every weekend."
+        },
+        "synonyms": {
+          "skills": [
+            "chef",
+            "catering"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Chef running a small catering business."
+        },
+        "unrelated": {
+          "skills": [
+            "accounting",
+            "excel"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Accountant who does bookkeeping for small companies."
+        },
+        "terse_ideal": {
+          "skills": [
+            "cooking",
+            "food safety"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        },
+        "terse_half": {
+          "skills": [
+            "cooking"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "accounting",
+            "excel"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p5",
+        "title": "Rebuild our NGO website",
+        "skills": [
+          "web development",
+          "javascript"
+        ],
+        "location": "Beirut",
+        "description": "Move our outdated website to a simple modern site so donors can find and support us.",
+        "startAt": "2030-01-08T17:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut",
+          "bio": "Frontend developer building websites with JavaScript and React."
+        },
+        "avail_miss": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Frontend developer building websites with JavaScript and React."
+        },
+        "loc_miss": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Byblos",
+          "bio": "Frontend developer building websites with JavaScript and React."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Byblos",
+          "bio": "Frontend developer building websites with JavaScript and React."
+        },
+        "half_skills": {
+          "skills": [
+            "javascript"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut",
+          "bio": "Computer science student learning JavaScript."
+        },
+        "synonyms": {
+          "skills": [
+            "react",
+            "frontend"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut",
+          "bio": "I build web apps in React for a startup."
+        },
+        "unrelated": {
+          "skills": [
+            "farming",
+            "gardening"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut",
+          "bio": "I grow vegetables and help at a community garden."
+        },
+        "terse_ideal": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut"
+        },
+        "terse_half": {
+          "skills": [
+            "javascript"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "farming",
+            "gardening"
+          ],
+          "availability": [
+            "weekdays",
+            "evenings"
+          ],
+          "location": "Beirut"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p6",
+        "title": "Flood response in Akkar",
+        "skills": [
+          "first aid",
+          "search and rescue",
+          "arabic",
+          "logistics",
+          "crowd management"
+        ],
+        "location": "Akkar",
+        "description": "Support families hit by floods: rescue, first aid, distributing supplies and managing shelters.",
+        "startAt": "2030-01-12T06:00:00+00:00"
+      },
+      "volunteers": {
+        "ideal": {
+          "skills": [
+            "first aid",
+            "search and rescue",
+            "arabic",
+            "logistics",
+            "crowd management"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar",
+          "bio": "Civil defence volunteer, trained in rescue and first aid, I have run shelters during storms."
+        },
+        "avail_miss": {
+          "skills": [
+            "first aid",
+            "search and rescue",
+            "arabic",
+            "logistics",
+            "crowd management"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Akkar",
+          "bio": "Civil defence volunteer, trained in rescue and first aid, I have run shelters during storms."
+        },
+        "loc_miss": {
+          "skills": [
+            "first aid",
+            "search and rescue",
+            "arabic",
+            "logistics",
+            "crowd management"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Beirut",
+          "bio": "Civil defence volunteer, trained in rescue and first aid, I have run shelters during storms."
+        },
+        "avail_loc_miss": {
+          "skills": [
+            "first aid",
+            "search and rescue",
+            "arabic",
+            "logistics",
+            "crowd management"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Civil defence volunteer, trained in rescue and first aid, I have run shelters during storms."
+        },
+        "half_skills": {
+          "skills": [
+            "first aid",
+            "arabic"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar",
+          "bio": "Local resident with a first aid certificate."
+        },
+        "synonyms": {
+          "skills": [
+            "emergency response",
+            "disaster relief"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar",
+          "bio": "Disaster relief volunteer with the civil defence."
+        },
+        "unrelated": {
+          "skills": [
+            "video editing",
+            "photography"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar",
+          "bio": "I film and edit videos for brands."
+        },
+        "terse_ideal": {
+          "skills": [
+            "first aid",
+            "search and rescue",
+            "arabic",
+            "logistics",
+            "crowd management"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar"
+        },
+        "terse_half": {
+          "skills": [
+            "first aid",
+            "arabic"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar"
+        },
+        "terse_unrelated": {
+          "skills": [
+            "video editing",
+            "photography"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Akkar"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p7",
+        "title": "Enter aid registration forms",
+        "skills": [],
+        "location": "Beirut",
+        "description": "Type paper registration forms from displaced families into a spreadsheet so aid is shared fairly.",
+        "startAt": "2030-01-09T07:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "data entry",
+            "excel"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Office assistant, fast and accurate typist, I work in spreadsheets every day."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Paramedic on an ambulance crew."
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p8",
+        "title": "Visit elderly people living alone",
+        "skills": [],
+        "location": "Tripoli",
+        "description": "Spend an afternoon chatting with elderly people who live alone and help with small errands.",
+        "startAt": "2030-01-12T12:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "listening",
+            "caregiving"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "I looked after my grandmother for years and enjoy keeping older people company."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "Backend developer building APIs."
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p9",
+        "title": "Sort donated winter clothes",
+        "skills": [],
+        "location": "Saida",
+        "description": "Sort and fold donated coats and blankets at the warehouse before distribution.",
+        "startAt": "2030-01-13T08:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "organizing",
+            "warehouse"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Saida",
+          "bio": "I worked in a clothing store stockroom and like sorting and organizing."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "graphic design",
+            "illustration"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Saida",
+          "bio": "Illustrator drawing children's books."
+        }
+      }
+    }
+  ]
+}

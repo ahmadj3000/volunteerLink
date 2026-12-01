@@ -23,9 +23,10 @@ export function CrisisBadge() {
 }
 
 /**
- * Match score from the Volunteer API: cosine similarity between the profile and the
- * opportunity (0 to 1), lowered when the time is outside the volunteer's availability.
- * Shown as a percentage of a perfect match.
+ * Match score from the Volunteer API, 0 to 1: profile-to-opportunity similarity
+ * stretched so a perfect fit reaches 1, then lowered for missing skills, a time outside
+ * the volunteer's availability, or a different place (see docs/matching.md). Weak
+ * matches can be exactly 0. Shown as a percentage of a perfect match.
  */
 export function MatchScore({ value, className }) {
   if (typeof value !== 'number') return null

@@ -51,9 +51,12 @@ def dimensions():
 
 
 # --- the text we embed ---
-# Both sides use the same labels ("Skills:", "Location:") so the two kinds of
+# Both sides use the same labels ("Skills:", "Availability:") so the two kinds of
 # text land in comparable parts of the vector space. The volunteer's name is
 # left out on purpose: it says nothing about fit and could only add bias.
+# Location is left out too: service.LOCATION_MISMATCH already applies it, and in the
+# text a different city alone cut similarity by about a fifth, so it counted twice
+# (scripts/matching_calibrate.py).
 
 def _lines(pairs):
     out = []
@@ -70,7 +73,6 @@ def profile_text(profile):
     return _lines([
         ("Skills", profile.get("skills")),
         ("Availability", profile.get("availability")),
-        ("Location", profile.get("location")),
         ("About", profile.get("bio")),
     ])
 
@@ -112,7 +114,6 @@ def opportunity_text(opportunity):
     return _lines([
         ("Title", opportunity.get("title")),
         ("Skills", opportunity.get("skills")),
-        ("Location", opportunity.get("location")),
         ("Description", opportunity.get("description")),
         # Last line on purpose: in a live Titan check this position let availability
         # pick the right top opportunity for all four volunteer types tested.

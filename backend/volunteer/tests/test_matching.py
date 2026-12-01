@@ -322,6 +322,15 @@ def test_no_profile_gives_unranked_list_not_error(catalog, as_user):
     assert len(body["items"]) == 3
 
 
+def test_profile_with_nothing_to_match_on_asks_for_skills(catalog, as_user, titan):
+    # Location is not embedded, so a name + location profile has no text to match.
+    catalog.profiles["loc-only"] = {"volunteerId": "loc-only", "fullName": "A", "location": "Beirut"}
+    as_user("loc-only")
+    body = client.get("/me/recommendations").json()
+    assert body["ranked"] is False and body["reason"] == "profile_missing"
+    assert titan.calls == 0
+
+
 def test_bedrock_down_gives_unranked_list_not_error(catalog, as_user, titan):
     titan.down = True
     as_user("vol-1")
@@ -570,18 +579,36 @@ def test_inconvenient_opportunities_are_listed_lower_not_dropped(db, titan):
     assert items[0]["score"] is not None
 
 
-def test_fitting_opportunity_keeps_the_plain_cosine_score(db, titan):
+def test_fitting_opportunity_gets_the_calibrated_cosine_score(db, titan):
     add_opportunity(db, "a", "First aid station", ["first aid"], start=TUE_MORNING)
-    profile = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekdays"]}
+    # The unrelated bio keeps the cosine inside the curve's linear part (not clamped).
+    profile = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekdays"],
+               "bio": "I enjoy reading novels, hiking mountains, painting and cooking dinner for friends."}
     db.profiles["vol-1"] = profile
 
     score = service.recommend("vol-1", 10)["items"][0]["score"]
 
-    expected = round(sum(x * y for x, y in zip(
+    cosine = round(sum(x * y for x, y in zip(
         word_vector(embeddings.profile_text(profile)),
         word_vector(embeddings.opportunity_text(db.index["a"])),
     )), 4)
-    assert score == expected
+    assert service.SIMILARITY_FLOOR < cosine < service.SIMILARITY_CEILING
+    assert score == round((cosine - 0.15) / 0.40, 4)  # all skills, right day, same place: factor 1
+
+
+@pytest.mark.parametrize("cosine, shown", [
+    (0.10, 0.0), (0.15, 0.0), (0.35, 0.5), (0.55, 1.0), (0.80, 1.0),
+])
+def test_calibrate_maps_the_cosine_band_onto_0_to_1(cosine, shown):
+    assert service.calibrate(cosine) == pytest.approx(shown)
+
+
+def test_full_skill_match_with_only_availability_wrong_still_reads_strong():
+    # The live complaint: 5 of 5 skills, same city, only the day wrong, shown 69%.
+    opp = {"skills": ["first aid", "cpr", "fire", "rescue", "logistics"], "startAt": TUE_MORNING, "location": "Beirut"}
+    vol = {"skills": ["first aid", "cpr", "fire", "rescue", "logistics"], "availability": ["weekends"], "location": "Beirut"}
+    ranked = service.apply_factors([("x", 0.8108)], {"x": service.match_factor(vol, opp)})
+    assert ranked == [("x", 0.85)]  # capped by the availability rule, still "Strong" (>= 70%)
 
 
 def test_rank_volunteers_applies_availability_too(db, titan):
@@ -595,8 +622,9 @@ def test_rank_volunteers_applies_availability_too(db, titan):
 
 
 def test_unscored_items_stay_last_after_adjustment():
-    out = service.apply_availability([("a", 0.9), ("b", None), ("c", 0.8)], {"a": False, "c": True})
-    assert out == [("c", 0.8), ("a", 0.765), ("b", None)]
+    out = service.apply_availability([("a", 0.45), ("b", None), ("c", 0.35)], {"a": False, "c": True})
+    # calibrate: a 0.45 -> 0.75 x 0.85 = 0.6375; c 0.35 -> 0.5
+    assert out == [("a", 0.6375), ("c", 0.5), ("b", None)]
 
 
 # --- skills blended into the score ---
@@ -617,10 +645,10 @@ def test_match_factor_combines_skills_availability_and_location():
     opp = {"skills": ["first aid", "cpr"], "startAt": TUE_MORNING, "location": "Beirut"}
     full = {"skills": ["first aid", "cpr"], "availability": ["weekdays"], "location": "beirut hamra"}
     assert service.match_factor(full, opp) == pytest.approx(1.0)
-    # 1 of 2 skills, no vectors: share 0.5 -> coverage 0.75 -> factor 0.875
-    assert service.match_factor({**full, "skills": ["first aid"]}, opp) == pytest.approx(0.875)
-    assert service.match_factor({**full, "skills": [], "availability": ["weekends"]}, opp) == pytest.approx(0.5 * 0.85)
-    assert service.match_factor({**full, "location": "Tripoli"}, opp) == pytest.approx(0.9)
+    # 1 of 2 skills, no vectors: share 0.5 -> coverage 0.75 -> factor 0.3 + 0.7 x 0.75
+    assert service.match_factor({**full, "skills": ["first aid"]}, opp) == pytest.approx(0.825)
+    assert service.match_factor({**full, "skills": [], "availability": ["weekends"]}, opp) == pytest.approx(0.3 * 0.85)
+    assert service.match_factor({**full, "location": "Tripoli"}, opp) == pytest.approx(0.85)
     assert service.match_factor({**full, "location": ""}, opp) == pytest.approx(1.0)  # unknown place: no penalty
 
 
@@ -649,8 +677,30 @@ def test_skill_share_reorders_applicants(db, titan, monkeypatch):
 
 
 def test_apply_factors_scales_and_resorts():
-    out = service.apply_factors([("a", 0.9), ("b", None), ("c", 0.6)], {"a": 0.5, "c": 1.0})
-    assert out == [("c", 0.6), ("a", 0.45), ("b", None)]
+    out = service.apply_factors([("a", 0.55), ("b", None), ("c", 0.45)], {"a": 0.5, "c": 1.0})
+    # calibrate: a 0.55 -> 1.0 x 0.5 = 0.5; c 0.45 -> 0.75
+    assert out == [("c", 0.75), ("a", 0.5), ("b", None)]
+
+
+def test_no_required_skills_uses_the_no_skills_share(monkeypatch):
+    opp = {"skills": [], "startAt": TUE_MORNING, "location": "Beirut"}
+    vol = {"skills": ["cooking"], "availability": ["weekdays"], "location": "Beirut"}
+    assert service.match_factor(vol, opp) == pytest.approx(1.0)  # NO_SKILLS_SHARE 1.0: similarity decides
+    monkeypatch.setattr(service, "NO_SKILLS_SHARE", 0.5)
+    assert service.match_factor(vol, opp) == pytest.approx(0.3 + 0.7 * 0.75)
+
+
+def test_apply_factors_keeps_cosine_order_when_scores_clamp():
+    # Both below the floor -> 0.0; the closer one still ranks first.
+    out = service.apply_factors([("a", 0.05), ("b", 0.12)], {})
+    assert out == [("b", 0.0), ("a", 0.0)]
+
+
+def test_clamped_ties_are_broken_by_fit_not_just_cosine():
+    # Both clamp to 0.0: "a" is slightly closer in text but a poor fit (factor 0.3),
+    # "b" fits (factor 1.0), so "b" ranks first.
+    out = service.apply_factors([("a", 0.14), ("b", 0.12)], {"a": 0.3, "b": 1.0})
+    assert out == [("b", 0.0), ("a", 0.0)]
 
 
 # --- soft skill credit, coverage curve, location ---

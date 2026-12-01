@@ -106,13 +106,14 @@ def test_unpack_bad_blob_is_none(blob):
 
 # --- the text we embed ---
 
-def test_profile_text_uses_profile_fields_but_not_the_name():
+def test_profile_text_uses_profile_fields_but_not_the_name_or_location():
     text = embeddings.profile_text({
         "fullName": "Rania Haddad", "skills": ["first aid", "driving"],
         "availability": ["weekends"], "location": "Beirut", "bio": "Nurse.",
     })
-    assert text == "Skills: first aid, driving\nAvailability: weekends\nLocation: Beirut\nAbout: Nurse."
+    assert text == "Skills: first aid, driving\nAvailability: weekends\nAbout: Nurse."
     assert "Rania" not in text
+    assert "Beirut" not in text  # location is a separate factor, not text
 
 
 def test_profile_text_skips_missing_fields():
@@ -125,7 +126,7 @@ def test_opportunity_text():
         "title": "Shelter kitchen", "skills": ["cooking"], "location": "Tripoli",
         "description": "Cook hot meals.", "capacity": 5,
     })
-    assert text == "Title: Shelter kitchen\nSkills: cooking\nLocation: Tripoli\nDescription: Cook hot meals."
+    assert text == "Title: Shelter kitchen\nSkills: cooking\nDescription: Cook hot meals."
 
 
 def test_opportunity_text_adds_availability_from_start_time():
@@ -134,7 +135,7 @@ def test_opportunity_text_adds_availability_from_start_time():
         "title": "Beach clean-up", "skills": ["teamwork"], "location": "Saida",
         "description": "Collect litter.", "startAt": "2026-12-12T08:00:00+00:00",
     })
-    assert text == ("Title: Beach clean-up\nSkills: teamwork\nLocation: Saida\n"
+    assert text == ("Title: Beach clean-up\nSkills: teamwork\n"
                     "Description: Collect litter.\nAvailability: weekends")
 
 

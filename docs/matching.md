@@ -171,6 +171,82 @@ code (`service.match_factor`) reproduces the v7 row exactly.
 **Limits:** the evaluation set is small and labelled by one person. Location is a plain text
 comparison, not distance.
 
+### Calibrated score and location out of the text (1 Dec 2026, `v8-calibrated`)
+
+**Why:** a live volunteer with 5 of 5 skills, the same city and only the day wrong was shown 69%:
+cosine 0.8108 × 0.85. Raw Titan cosine sits in a narrow band, so a perfect fit showed about 80%,
+and any single penalty pushed it under "Strong".
+
+**What I found** with `scripts/matching_calibrate.py`:
+- Raw cosine by label on the ranking set: irrelevant median 0.28 (max 0.52); right matches 0.50 to 0.74.
+- **Location counted twice.** It was in both texts and also a ×0.9 factor; a different city alone cut
+  cosine from 0.677 to 0.547. Taking it out of the text (factor only) was the single biggest gain:
+  473 settings met all constraints without it, against 17 with it.
+- **Soft skill credit was too generous for short profiles.** Against a profile with only skills and
+  availability, nonsense words scored a median cosine of 0.28 and synonyms 0.35. With credit starting
+  at 0.22, a live posting's "sskkd" earned 0.69 credit. Every top setting raised the start to 0.30.
+
+**Change:**
+
+    calibrated = clamp((cosine - 0.15) / (0.55 - 0.15), 0, 1)
+    score      = calibrated x (0.3 + 0.7 x coverage) x (0.85 if availability misfits) x (0.85 if places differ)
+
+with soft credit from 0.30 to 0.40, and `Location` removed from `profile_text` and `opportunity_text`.
+Calibration runs before the penalties, so a penalty always shows: a wrong day caps a match at 85%,
+a different city at 85%, and both at 72%. Ties after clamping keep cosine order. The new texts change
+`sourceTextHash`, so every stored vector is re-made lazily (at most 10 per request).
+
+**How it was tuned:** I grid-searched 7,290 settings: calibration range, both penalties, soft-credit
+range, skill weight, and a multiplicative vs. an additive shape. Each setting was scored on two
+hand-labelled sets:
+- **66 calibration probes** (`scripts/matching_calibration_probes.json`): for 6 opportunities in different fields, an ideal volunteer,
+  then one change at a time (wrong day, other city, both, half the skills, synonyms only, unrelated,
+  and bio-less versions), plus 3 postings that list no skills. Target bands were written before scoring.
+- **The ranking set** from `scripts/matching_eval.py`.
+
+Hard constraints: NDCG@3 ≥ 0.95, best match first for all 12, no irrelevant item above 52%, no
+right match below 40%. 1,165 settings passed; I chose the one with the fewest irrelevant items at
+40% or more among those with the most probes.
+
+| | v7 | v8-calibrated |
+|---|---|---|
+| Probes in target | 30/66 | 60/66 |
+| NDCG@3 | 0.959 | 0.969 |
+| Best first | 12/12 | 12/12 |
+| Right matches: mean / min / shown Low | 61% / 38% / 1 | 86% / 52% / 0 |
+| Irrelevant: mean / max / shown Good | 16% / 45% / 0 | 9% / 51% / 0 |
+
+The deployed code reproduces the v8 column exactly (the `S` row of `matching_eval.py` and
+`LIVE` in `matching_calibrate.py`). The live 69% case is 85% with the new code.
+
+**Still missing their targets:**
+- Four half-skill probes read 91–98%. The missing skill gets real credit from a sibling skill
+  (first aid → CPR, English → teaching).
+- The web-development ideal reads 82%, because Titan scores that field lower overall.
+
+**Seen on live data, not fixed:** a long bio dilutes cosine, so a 3/3-skills volunteer with a full
+bio (83%) can rank under 2/3-skills volunteers with terse profiles (92%).
+
+**Code review follow-ups (PR #12):**
+- **Postings with no skills:** these have no skill factor, so calibrated similarity alone decides.
+  Three probes were added: unrelated volunteers score 12–20% and fitting ones 45–81%. Lowering
+  `NO_SKILLS_SHARE` only lowered the fitting ones (no probe or ranking gain), so it stays 1.0 as a
+  named, tested constant.
+- **Clamp at 0.55:** above that cosine, the skill, time and place factors decide the order
+  between excellent fits. This is on purpose, and NDCG@3 went up (0.959 → 0.969). Ties keep cosine order.
+- **Location-only profiles:** with Location out of the text they have nothing to embed, so
+  recommendations now say `profile_missing` ("add your skills and availability"), not
+  `matching_unavailable`.
+- **Location matching:** it is text containment only. "Hamra" vs "Beirut" counts as different
+  (×0.85). Before, the same pair was penalised twice (text and ×0.9), so the net effect is milder.
+  Real distance is still open.
+- **Re-embedding after deploy:** the new texts change every `sourceTextHash`. Volunteers re-embed
+  on their next request (1 Titan call each). Opportunities re-embed lazily, at most 10 per request.
+  After deploying, run `POST /admin/opportunities/resync` (admin) so the NGO sync rebuilds every
+  opportunity vector at once.
+- **Drift guard:** `matching_calibrate.py` checks on start that its formula equals
+  `service.calibrate × service.match_factor` on every pair (258 pairs, max difference 1e-16).
+
 Live result (Titan, in memory, before the skills blend): a weekends first aider gets the Saturday first-aid shift first (73%),
 weekday first aid next (60%), then a Saturday kitchen (54%) and tutoring (29%). A teacher available
 evenings gets English tutoring first (61%, everything else 45% or less). The UI shows score × 100 as
