@@ -133,6 +133,44 @@ as the frontend's "How you match" panel. Applied in `recommend()` and `rank_volu
 Live check (image `v6-skills`, task definition `vl-volunteer-api:8`): the 1-of-5 case is now
 0.6802 x 0.6 x 0.85 = 0.3469, shown as 35%, Low match.
 
+### Soft skill credit, coverage curve and location (1 Dec 2026)
+
+`scripts/matching_eval.py` scores formula variants against `scripts/matching_eval_data.json`, which
+has 12 hand-labelled volunteers and 16 realistic opportunities. The labels were written before any
+scores were seen, and every variant uses the same live Titan embeddings.
+
+Exact-only skills left 5 of the right matches showing "Low". Two things caused it:
+
+1. **Synonyms got no credit.** Titan rates bare skill words poorly against each other:
+   "paramedic" vs "first aid" is 0.33, and "emergency medical technician" vs "first aid" is 0.07.
+   Skill-to-skill matching therefore changed nothing at any threshold.
+2. **Multi-role opportunities were too harsh.** A medic had 1 of 3 skills for the flood response, so
+   their score was cut by a third.
+
+The fix, in `service.match_factor`:
+- **Soft credit:** a required skill the volunteer doesn't list gets partial credit from how close
+  `"Skills: <skill>"` is to the volunteer's whole profile vector. That cosine is scaled so 0.22 or
+  less gives 0 and 0.40 or more gives 1. Related skill-to-profile pairs measured 0.33 to 0.52,
+  unrelated ones 0.15 to 0.27.
+- **Coverage curve:** `coverage = 1 - (1 - share)^2`, so partial coverage earns more than its share.
+- **Location:** ×0.9 when both places are given and neither contains the other.
+- **Skill vectors:** made when an opportunity syncs, stored on the index row as `skillEmbeddings`,
+  and kept across edits. Pages fill missing ones within `MAX_LAZY_SKILL_EMBEDS`; until then those
+  skills count only on an exact match.
+
+| Variant | NDCG@3 | Best first | Right matches (mean) | Irrelevant (mean) | Irrelevant ≥ 55% | Right < 40% |
+|---|---|---|---|---|---|---|
+| Similarity only | 0.874 | 83% | 64% | 30% | 0 | 0 |
+| Exact skills + availability (v6) | 0.953 | 100% | 56% | 14% | 0 | 5 |
+| Soft skills + curve + location (v7) | 0.959 | 100% | 61% | 16% | 0 | 1 |
+
+All 15 nearby settings tested (thresholds 0.18 to 0.28 / 0.36 to 0.50, skill weight 0.4 to 0.6) kept
+the best match first for all 12 volunteers, with no irrelevant opportunity at 55% or more. The deployed
+code (`service.match_factor`) reproduces the v7 row exactly.
+
+**Limits:** the evaluation set is small and labelled by one person. Location is a plain text
+comparison, not distance.
+
 Live result (Titan, in memory, before the skills blend): a weekends first aider gets the Saturday first-aid shift first (73%),
 weekday first aid next (60%), then a Saturday kitchen (54%) and tutoring (29%). A teacher available
 evenings gets English tutoring first (61%, everything else 45% or less). The UI shows score × 100 as

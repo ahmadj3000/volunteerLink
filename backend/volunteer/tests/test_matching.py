@@ -91,6 +91,13 @@ class FakeStore:
         row.update(record)
         return True
 
+    def attach_skill_embeddings(self, oid, updated_at, record):
+        row = self.index.get(oid)
+        if not row or row["updatedAt"] != updated_at:
+            return False
+        row["skillEmbeddings"] = copy.deepcopy(record)
+        return True
+
     def open_opportunities(self):
         self._check()
         return [copy.deepcopy(o) for o in self.index.values() if o.get("status") == "open"]
@@ -101,7 +108,7 @@ def db(monkeypatch):
     fake = FakeStore()
     for name in ("get_profile", "get_profiles", "get_volunteer_embedding", "get_volunteer_embeddings",
                  "put_volunteer_embedding", "get_opportunity", "put_opportunity_if_newer",
-                 "attach_opportunity_embedding", "open_opportunities"):
+                 "attach_opportunity_embedding", "attach_skill_embeddings", "open_opportunities"):
         monkeypatch.setattr(store, name, getattr(fake, name))
     return fake
 
@@ -228,7 +235,7 @@ def test_rank_dynamodb_down_falls_back_to_unranked_not_error(applicants):
 def test_vectors_are_cached_and_only_remade_when_text_changes(applicants, titan):
     service.rank_volunteers("opp-1", ["medic", "driver"])
     first = titan.calls
-    assert first == 3  # 1 opportunity + 2 volunteers
+    assert first == 5  # 1 opportunity + its 2 skills + 2 volunteers
     service.rank_volunteers("opp-1", ["medic", "driver"])
     assert titan.calls == first  # nothing changed -> no Bedrock calls
     applicants.profiles["driver"]["skills"] = ["driving", "first aid"]
@@ -238,6 +245,7 @@ def test_vectors_are_cached_and_only_remade_when_text_changes(applicants, titan)
 
 def test_lazy_embedding_is_capped_per_request(applicants, titan, monkeypatch):
     monkeypatch.setattr(service, "MAX_LAZY_EMBEDS", 2)
+    monkeypatch.setattr(service, "MAX_LAZY_SKILL_EMBEDS", 0)
     out = service.rank_volunteers("opp-1", ["medic", "driver", "mixed"])
     assert titan.calls == 2  # opportunity + first volunteer
     assert [r["score"] is None for r in out] == [False, True, True]
@@ -408,7 +416,8 @@ def test_sync_creates_normalizes_and_embeds_after_responding(db, titan, ngo_back
     assert row["skills"] == ["cooking"]
     assert row["updatedAt"] == "2026-11-27T10:00:00.000000+00:00"
     assert row["modelId"] == "amazon.titan-embed-text-v2:0" and row["dimensions"] == DIMS
-    assert titan.calls == 1
+    assert set(row["skillEmbeddings"]["vectors"]) == {"cooking"}
+    assert titan.calls == 2  # the opportunity + its one skill
 
 
 def test_sync_same_version_twice_does_nothing(db, titan, ngo_backend):
@@ -442,7 +451,8 @@ def test_sync_status_change_keeps_vector_without_bedrock(db, titan, ngo_backend)
                    headers=INTERNAL)
     assert r.json()["result"] == "updated"
     assert db.index["opp-9"]["status"] == "closed" and db.index["opp-9"]["embedding"]
-    assert titan.calls == 1
+    assert db.index["opp-9"]["skillEmbeddings"]
+    assert titan.calls == 2  # nothing re-made by the status change
 
 
 def test_sync_text_change_re_embeds(db, titan, ngo_backend):
@@ -450,7 +460,7 @@ def test_sync_text_change_re_embeds(db, titan, ngo_backend):
     client.put("/internal/opportunities/opp-9",
                json=sync_body(description="Now also first aid.", updatedAt="2026-11-28T10:00:00+00:00"),
                headers=INTERNAL)
-    assert titan.calls == 2
+    assert titan.calls == 3  # opportunity twice; the unchanged skill only once
 
 
 def test_sync_succeeds_when_bedrock_is_down(db, titan, ngo_backend):
@@ -603,11 +613,15 @@ def test_skill_share(mine, required, share):
     assert service.skill_share(mine, required) == pytest.approx(share)
 
 
-def test_match_factor_combines_skills_and_availability():
-    opp = {"skills": ["first aid", "cpr"], "startAt": TUE_MORNING}
-    assert service.match_factor({"skills": ["first aid", "cpr"], "availability": ["weekdays"]}, opp) == pytest.approx(1.0)
-    assert service.match_factor({"skills": ["first aid"], "availability": ["weekdays"]}, opp) == pytest.approx(0.75)
-    assert service.match_factor({"skills": [], "availability": ["weekends"]}, opp) == pytest.approx(0.5 * 0.85)
+def test_match_factor_combines_skills_availability_and_location():
+    opp = {"skills": ["first aid", "cpr"], "startAt": TUE_MORNING, "location": "Beirut"}
+    full = {"skills": ["first aid", "cpr"], "availability": ["weekdays"], "location": "beirut hamra"}
+    assert service.match_factor(full, opp) == pytest.approx(1.0)
+    # 1 of 2 skills, no vectors: share 0.5 -> coverage 0.75 -> factor 0.875
+    assert service.match_factor({**full, "skills": ["first aid"]}, opp) == pytest.approx(0.875)
+    assert service.match_factor({**full, "skills": [], "availability": ["weekends"]}, opp) == pytest.approx(0.5 * 0.85)
+    assert service.match_factor({**full, "location": "Tripoli"}, opp) == pytest.approx(0.9)
+    assert service.match_factor({**full, "location": ""}, opp) == pytest.approx(1.0)  # unknown place: no penalty
 
 
 def test_one_of_five_skills_scores_well_below_a_full_skill_match(db, titan):
@@ -621,7 +635,10 @@ def test_one_of_five_skills_scores_well_below_a_full_skill_match(db, titan):
     assert items["all"] > items["few"]
 
 
-def test_skill_share_reorders_applicants(db, titan):
+def test_skill_share_reorders_applicants(db, titan, monkeypatch):
+    # Exact matches only here: the fake word vectors would give soft credit for the shared "Skills" label.
+    monkeypatch.setattr(service, "SOFT_SKILL_LOW", 0.99)
+    monkeypatch.setattr(service, "SOFT_SKILL_HIGH", 1.0)
     add_opportunity(db, "opp", "Clinic", ["first aid", "nursing"], start=SAT_MORNING)
     db.profiles["both"] = {"volunteerId": "both", "skills": ["first aid", "nursing"]}
     db.profiles["one"] = {"volunteerId": "one", "skills": ["first aid"]}
@@ -634,3 +651,76 @@ def test_skill_share_reorders_applicants(db, titan):
 def test_apply_factors_scales_and_resorts():
     out = service.apply_factors([("a", 0.9), ("b", None), ("c", 0.6)], {"a": 0.5, "c": 1.0})
     assert out == [("c", 0.6), ("a", 0.45), ("b", None)]
+
+
+# --- soft skill credit, coverage curve, location ---
+
+def unit(*xs):
+    n = math.sqrt(sum(x * x for x in xs))
+    return [x / n for x in xs]
+
+
+def test_soft_credit_scales_between_the_thresholds():
+    lo, hi = service.SOFT_SKILL_LOW, service.SOFT_SKILL_HIGH
+    assert service.soft_skill_credit(lo) == 0.0
+    assert service.soft_skill_credit(hi) == 1.0
+    assert service.soft_skill_credit((lo + hi) / 2) == pytest.approx(0.5)
+    assert service.soft_skill_credit(-1) == 0.0 and service.soft_skill_credit(1) == 1.0
+
+
+def test_synonym_gets_credit_through_the_profile_vector():
+    profile_vec = unit(1, 0, 0)
+    close = unit(1, 0.3, 0)        # cosine ~0.96 -> full credit
+    far = unit(0, 1, 0)            # cosine 0 -> no credit
+    vectors = {"first aid": close, "photography": far}
+    assert service.skill_coverage(["paramedic"], ["first aid"], profile_vec, vectors) == pytest.approx(1.0)
+    assert service.skill_coverage(["paramedic"], ["photography"], profile_vec, vectors) == pytest.approx(0.0)
+    # Without vectors only exact matches count
+    assert service.skill_coverage(["paramedic"], ["first aid"], None, None) == 0.0
+
+
+def test_coverage_curve_rewards_partial_skills():
+    # 1 of 3 exact: share 1/3 -> 1 - (2/3)^2 = 5/9
+    assert service.skill_coverage(["first aid"], ["first aid", "driving", "distribution"]) == pytest.approx(5 / 9)
+    assert service.skill_coverage([], ["first aid"]) == 0.0
+    assert service.skill_coverage(["x"], []) == 1.0
+
+
+def test_skill_vectors_are_stored_and_reused(db, titan):
+    add_opportunity(db, "opp", "Clinic", ["first aid", "nursing"], start=SAT_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"]}
+    service.recommend("vol-1", 10)
+    calls = titan.calls
+    assert set(db.index["opp"]["skillEmbeddings"]["vectors"]) == {"first aid", "nursing"}
+    service.recommend("vol-1", 10)
+    assert titan.calls == calls  # nothing re-made
+
+
+def test_skill_vectors_respect_their_own_budget(db, titan, monkeypatch):
+    monkeypatch.setattr(service, "MAX_LAZY_SKILL_EMBEDS", 1)
+    add_opportunity(db, "opp", "Clinic", ["first aid", "nursing", "triage"], start=SAT_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"]}
+    out = service.recommend("vol-1", 10)
+    assert out["items"][0]["score"] is not None
+    assert len(db.index["opp"]["skillEmbeddings"]["vectors"]) == 1  # the rest next time
+    service.recommend("vol-1", 10)
+    assert len(db.index["opp"]["skillEmbeddings"]["vectors"]) == 2
+
+
+def test_bedrock_down_for_skills_falls_back_to_exact(db, titan):
+    add_opportunity(db, "opp", "Clinic", ["first aid", "nursing"], start=SAT_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"]}
+    service.recommend("vol-1", 10)  # vectors for the opportunity and profile exist now
+    db.index["opp"].pop("skillEmbeddings")
+    titan.down = True
+    out = service.recommend("vol-1", 10)
+    assert out["ranked"] and out["items"][0]["score"] is not None
+
+
+def test_location_mismatch_lowers_but_keeps(db, titan):
+    add_opportunity(db, "here", "First aid station", ["first aid"], start=SAT_MORNING)
+    add_opportunity(db, "there", "First aid station", ["first aid"], start=SAT_MORNING)
+    db.index["there"]["location"] = "Tripoli"
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["first aid"], "location": "Beirut"}
+    items = service.recommend("vol-1", 10)["items"]
+    assert [i["opportunityId"] for i in items] == ["here", "there"]

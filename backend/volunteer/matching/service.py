@@ -19,6 +19,8 @@ from matching.embeddings import EmbeddingUnavailable
 # At most this many Bedrock calls inside one request, so a cold start (many
 # missing vectors) can't make a page slow. The rest are filled next time.
 MAX_LAZY_EMBEDS = 10
+# Separate, same-size limit for the per-skill vectors used by the skills credit.
+MAX_LAZY_SKILL_EMBEDS = 10
 
 
 def _log(message):
@@ -77,6 +79,55 @@ def opportunity_vector(item, budget=None):
     return vector
 
 
+def skill_text(skill):
+    """What we embed for one required skill. The label matches profile_text's line."""
+    return f"Skills: {skill}"
+
+
+def opportunity_skill_vectors(item, budget=None):
+    """{skill: vector} for the opportunity's required skills (normalized names).
+    Uses the vectors stored on the index row, makes missing ones within the budget
+    and stores the result. Whatever can't be made now is simply absent: those
+    skills then count only on an exact match until a later request fills them."""
+    required = sorted(_skill_set(item.get("skills")))
+    if not required:
+        return {}
+    stored = item.get("skillEmbeddings") or {}
+    vectors = {}
+    try:
+        same_size = int(stored.get("dimensions", 0) or 0) == embeddings.dimensions()
+    except (TypeError, ValueError):
+        same_size = False
+    if stored.get("modelId") == embeddings.model_id() and same_size:
+        for skill, blob in (stored.get("vectors") or {}).items():
+            vector = similarity.unpack(blob)
+            if skill in required and vector is not None and len(vector) == embeddings.dimensions():
+                vectors[skill] = vector
+    made = False
+    for skill in [x for x in required if x not in vectors]:
+        if budget is not None:
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+        try:
+            vectors[skill] = embeddings.embed(skill_text(skill))
+            made = True
+        except EmbeddingUnavailable as error:
+            _log(f"embedding skill failed: {error}")
+            break
+    if made and item.get("opportunityId") and item.get("updatedAt"):
+        record = {
+            "modelId": embeddings.model_id(),
+            "dimensions": embeddings.dimensions(),
+            "vectors": {skill: similarity.pack(v) for skill, v in vectors.items()},
+        }
+        try:
+            store.attach_skill_embeddings(item["opportunityId"], item["updatedAt"], record)
+        except Exception as error:
+            _log(f"saving skill vectors failed: {type(error).__name__}")
+    return vectors
+
+
 def refresh_volunteer_embedding(volunteer_id):
     """Optional hook: run after a profile save (e.g. as a FastAPI BackgroundTask)
     so the vector is ready before the next ranking. Never raises."""
@@ -108,15 +159,31 @@ def availability_fit(volunteer_availability, start_at):
     return slot[0] in wanted or ("evenings" in slot and "evenings" in wanted)
 
 
-# --- skills ---
+# --- skills and location ---
 # Text similarity alone rates two short profiles as close even when few skills are
-# shared (a live case: 1 of 5 skills scored 68%). So the share of the opportunity's
-# required skills the volunteer has is blended in:
-#   score = similarity x (1 - SKILL_WEIGHT + SKILL_WEIGHT x share)
-# All skills shared keeps the plain similarity; none halves it. An opportunity that
-# lists no skills is not penalised. Matching is exact after trimming and lower-casing,
-# the same rule as the "How you match" panel in the frontend.
+# shared (a live case: 1 of 5 skills scored 68%), so the required skills are blended in:
+#
+#   credit(skill) = 1 if the volunteer lists it (trimmed, lower-case: same rule as the
+#                   frontend's "How you match" panel), otherwise partial credit from how
+#                   close "Skills: <skill>" is to the volunteer's whole profile vector,
+#                   scaled so SOFT_SKILL_LOW or less is 0 and SOFT_SKILL_HIGH or more is 1.
+#                   This catches synonyms (paramedic / first aid); comparing bare skill
+#                   words to each other does not (Titan rates those 0.07 to 0.33).
+#   share         = mean credit over the required skills; 1.0 when none are listed
+#   coverage      = 1 - (1 - share)^2   (diminishing returns: one of three key skills
+#                   for a multi-role opportunity still counts for a lot)
+#   score         = similarity x (1 - SKILL_WEIGHT + SKILL_WEIGHT x coverage)
+#                   x AVAILABILITY_MISMATCH if the time doesn't fit
+#                   x LOCATION_MISMATCH if both places are given and differ
+#
+# Chosen with scripts/matching_eval.py (12 hand-labelled volunteers x 16 opportunities,
+# live Titan). Against exact-only skills: right matches shown "Low" 5 -> 1, mean score of
+# right matches 56% -> 61%, irrelevant ones 14% -> 16%, none shown "Good"; best match
+# still first for all 12. Results were stable across nearby settings.
 SKILL_WEIGHT = 0.5
+SOFT_SKILL_LOW = 0.22
+SOFT_SKILL_HIGH = 0.40
+LOCATION_MISMATCH = 0.9
 
 
 def _skill_set(skills):
@@ -131,11 +198,43 @@ def skill_share(volunteer_skills, required_skills):
     return len(required & _skill_set(volunteer_skills)) / len(required)
 
 
-def match_factor(profile, opportunity):
-    """Multiplier applied to the similarity: skills share, then availability."""
-    factor = 1 - SKILL_WEIGHT + SKILL_WEIGHT * skill_share(profile.get("skills"), opportunity.get("skills"))
+def soft_skill_credit(cosine):
+    span = SOFT_SKILL_HIGH - SOFT_SKILL_LOW
+    return min(1.0, max(0.0, (cosine - SOFT_SKILL_LOW) / span))
+
+
+def skill_coverage(volunteer_skills, required_skills, profile_vector=None, skill_vectors=None):
+    """0..1 after the diminishing-returns curve; 1.0 when nothing is required.
+    Without vectors (Bedrock down, or not made yet) only exact matches count."""
+    required = sorted(_skill_set(required_skills))
+    if not required:
+        return 1.0
+    have = _skill_set(volunteer_skills)
+    total = 0.0
+    for skill in required:
+        if skill in have:
+            total += 1.0
+        elif profile_vector is not None and skill in (skill_vectors or {}):
+            total += soft_skill_credit(similarity.cosine(skill_vectors[skill], profile_vector))
+    share = total / len(required)
+    return 1 - (1 - share) ** 2
+
+
+def same_place(a, b):
+    """True unless both places are given and neither contains the other
+    ("Beirut" and "beirut verdun" count as the same place)."""
+    a, b = str(a or "").strip().lower(), str(b or "").strip().lower()
+    return not a or not b or a in b or b in a
+
+
+def match_factor(profile, opportunity, profile_vector=None, skill_vectors=None):
+    """Multiplier applied to the similarity: skills, availability, location."""
+    coverage = skill_coverage(profile.get("skills"), opportunity.get("skills"), profile_vector, skill_vectors)
+    factor = 1 - SKILL_WEIGHT + SKILL_WEIGHT * coverage
     if not availability_fit(profile.get("availability"), opportunity.get("startAt")):
         factor *= AVAILABILITY_MISMATCH
+    if not same_place(profile.get("location"), opportunity.get("location")):
+        factor *= LOCATION_MISMATCH
     return factor
 
 
@@ -170,7 +269,10 @@ def rank_volunteers(opportunity_id, volunteer_ids):
             (v, volunteer_vector(v, profiles.get(v), stored.get(v), budget) if v in profiles else None)
             for v in ids
         ]
-        factors = {v: match_factor(profiles[v], opportunity) for v in ids if v in profiles}
+        skill_vectors = opportunity_skill_vectors(opportunity, [MAX_LAZY_SKILL_EMBEDS])
+        vectors = dict(candidates)
+        factors = {v: match_factor(profiles[v], opportunity, vectors.get(v), skill_vectors)
+                   for v in ids if v in profiles}
         ranked = apply_factors(similarity.rank(target, candidates), factors)
         return [{"volunteerId": v, "score": s} for v, s in ranked]
     except Exception as error:
@@ -228,7 +330,9 @@ def recommend(volunteer_id, limit):
     budget = [MAX_LAZY_EMBEDS]
     by_id = {o["opportunityId"]: o for o in opportunities}
     candidates = [(o["opportunityId"], opportunity_vector(o, budget)) for o in opportunities]
-    factors = {o["opportunityId"]: match_factor(profile, o) for o in opportunities}
+    skill_budget = [MAX_LAZY_SKILL_EMBEDS]
+    factors = {o["opportunityId"]: match_factor(profile, o, target, opportunity_skill_vectors(o, skill_budget))
+               for o in opportunities}
     ranked = apply_factors(similarity.rank(target, candidates), factors)
     return {"items": [row(by_id[i], s) for i, s in ranked[:limit]],
             "ranked": True, "reason": None}
@@ -267,6 +371,10 @@ def upsert_opportunity(opportunity_id, fields):
     source_hash = embeddings.text_hash(embeddings.opportunity_text(item))
     if existing and embeddings.is_current(existing, source_hash):
         item.update({k: existing[k] for k in embeddings.RECORD_FIELDS})
+    # Skill vectors depend only on the skill word, so they survive any edit. Vectors
+    # for skills that were removed are ignored, and dropped at the next save.
+    if existing and existing.get("skillEmbeddings"):
+        item["skillEmbeddings"] = existing["skillEmbeddings"]
 
     if not store.put_opportunity_if_newer(item):
         return "unchanged", None  # a newer or equal version won a race
@@ -277,5 +385,6 @@ def embed_opportunity_later(item):
     """Background step after an upsert: never blocks or fails the sync call."""
     try:
         opportunity_vector(item)
+        opportunity_skill_vectors(item)
     except Exception as error:
         _log(f"background opportunity embed failed: {type(error).__name__}")

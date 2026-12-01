@@ -166,40 +166,35 @@ The code is in `backend/volunteer/matching/`; the design is in `docs/matching.md
     (UTC+2, UTC+3 from the last Sunday of March to the last Sunday of October).
 - Vectors are made lazily and re-made only when the text hash (`sourceTextHash`) changes.
 
-**Score (current):**
+**Score (current, image `v7-soft-skills`):**
 
 ```
-score = cosine(volunteer, opportunity)
-        x (1 - SKILL_WEIGHT + SKILL_WEIGHT x share_of_required_skills)   # SKILL_WEIGHT = 0.5
-        x (AVAILABILITY_MISMATCH = 0.85 if the start is outside the volunteer's days/times)
+credit(skill) = 1 if the volunteer lists it exactly (trim + lower-case), else
+                clamp((cos("Skills: <skill>", profile_vector) - 0.22) / (0.40 - 0.22), 0, 1)
+share         = mean credit over required skills (1.0 if none are listed)
+coverage      = 1 - (1 - share)^2
+score         = cosine(volunteer, opportunity) x (0.5 + 0.5 x coverage)
+                x 0.85 if the start is outside the volunteer's days/times
+                x 0.9  if both locations are given and neither contains the other
 ```
 
-- **Skills:** exact match after trimming and lower-casing, the same rule as the frontend's
-  "How you match" panel. No listed skills means a share of 1.0, so no penalty.
-- **Availability:** `emergency` is not a time slot, and an empty preference fits everything.
-- **Where it applies:** in `recommend()` (`GET /me/recommendations`) and in `rank_volunteers()`
-  (applicant ranking). Recommendations skip opportunities that are closed or already started.
-- **Display:** the UI shows `round(score x 100)%`. Tiers in `OpportunityDetail.jsx`
-  (`tierOf`): Strong ≥ 70, Good ≥ 55, Fair ≥ 40, otherwise Low.
+- **Skill vectors:** stored on the index row as `skillEmbeddings` (made at sync time, kept across
+  edits). Missing ones are filled within `MAX_LAZY_SKILL_EMBEDS` per request; until then those
+  skills count only on an exact match.
+- **Where it applies:** in `recommend()` and in `rank_volunteers()`. Recommendations skip opportunities
+  that are closed or already started.
+- **Display:** the UI shows `round(score x 100)%`. Tiers in `OpportunityDetail.jsx` (`tierOf`):
+  Strong ≥ 70, Good ≥ 55, Fair ≥ 40, otherwise Low.
+- **Evaluation:** `scripts/matching_eval.py` with `scripts/matching_eval_data.json` (12 labelled
+  volunteers × 16 opportunities, live Titan). Results: NDCG@3 0.959, best match first 12 of 12, right
+  matches average 61%, irrelevant ones 16%. Run it after any change to the formula:
+  `AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1 python scripts/matching_eval.py --show`.
 
-**Measured live (1 Dec):**
-- The test volunteer (skills: first aid, arabic, help; weekends; Beirut) against "test"
-  (1 of 5 skills, Friday start): raw 0.6802, final 0.6802 × 0.6 × 0.85 = 0.3469 (35%, Low).
-- Raw cosine baselines against the same profile: unrelated, other city 0.27; unrelated, Beirut 0.36;
-  strong fit 0.79.
-
-**Known weaknesses (not fixed yet), most important first:**
-1. Skills must match exactly ("cpr" vs "first aid", "nurse" vs "nursing" get no credit).
-2. Location only counts through text similarity, which is weak; there is no location rule.
-3. An opportunity that lists no skills avoids the skill check entirely.
-4. There is no evaluation set; the evidence is a few hand-made cases.
-5. The scale is compressed: a perfect fit is about 0.8, so "Strong" needs every skill.
-
-**Planned next step (agreed, not started):** an evaluation of about 10 realistic profiles × 15
-realistic opportunities, scored live with Titan (cost well under $0.01). Check that each volunteer's
-top 3 make sense and that unrelated opportunities stay low. Then fix only what the numbers show;
-likely candidates are AI-based skill matching for synonyms and a location factor like the
-availability one.
+**Remaining weaknesses:**
+1. The evaluation set is small and labelled by one person.
+2. Location is text containment, not distance (Beirut vs Jounieh counts as different, Beirut vs Hamra too).
+3. An opportunity that lists no skills is not penalised.
+4. The scale is compressed: a perfect fit is about 0.8, so "Strong" needs all skills.
 
 To run Titan locally against the real code:
 - From `backend/volunteer`, set `AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1

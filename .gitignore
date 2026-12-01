@@ -12,3 +12,6 @@ __pycache__/
 node_modules/
 tfplan
 *.zip
+
+# local Titan embedding cache for scripts/matching_eval.py
+scripts/.matching_eval_cache.json
