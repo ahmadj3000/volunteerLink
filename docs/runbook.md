@@ -1168,3 +1168,38 @@ vector pre-stored. It measures ranking CPU only, single-threaded, on an AMD desk
 
 **Not tested:** many users embedding at once (Bedrock quotas), more than one task or autoscaling,
 sustained load, and a client close to us-east-1.
+
+## Full feature test through the live APIs — Tarek Kaadan — 2026-12-01
+
+Script `e2e.py` (session scratchpad, not committed): 61 checks across all three roles, run against
+the live NGO and Volunteer APIs. **Result: 61/61 passed** (run 2, 01:40 UTC).
+
+- **Users:** five temporary users made through the real `SignUp` + `AdminConfirmSignUp`, so the
+  post-confirmation trigger assigned the groups. The admin group was added by hand to one of them,
+  because sign-up can never create an admin. Emails were marked verified, as a real user's code
+  entry does. Every address was `success+…@simulator.amazonses.com`, so no person was emailed.
+- **Covered:**
+  - **Sign-up:** volunteer and ngo groups assigned; a sign-up claiming "admin" gets no group and is refused admin routes.
+  - **NGO:** registration (pending, duplicate 409); a pending or rejected NGO cannot post; admin lists,
+    approves and rejects NGOs; post (a past start gets 422), list, edit, a stale edit gets 409, another
+    NGO's edit gets 403; close.
+  - **Volunteer:** Explore lists the new post; recommendations without a profile come back unranked,
+    not as an error; profile validation (unknown field 400); profile save and read.
+  - **Recommendations:** the post appeared after the NGO sync, the medic scored 0.6308 and the teacher
+    0.1821; the closed post left recommendations.
+  - **Applications:** apply without a profile 409, apply 201, duplicate 409, unknown field 400, an NGO
+    cannot apply, internal fields hidden.
+  - **NGO review:** applicants ranked best match first; another NGO is refused (403); accept; capacity 1
+    refuses the second accept (409); reject; re-deciding 409.
+  - **Statuses and admin tools:** the volunteer sees accepted or rejected; applying to a closed post
+    gets 409; admin resync works and an NGO cannot resync.
+- **Workflow:** for each application, worker logs `sent ngo_new_applicant` and `sent decision`. The
+  rejected run SUCCEEDED; the accepted run reached `WaitUntilReminder` and was then stopped (cleanup).
+  DLQs 0.
+- **Run 1 (60/61):** the decision emails were skipped with "no recipient". That run's users were
+  confirmed by admin, so `email_verified` stayed false, and `ngo_client.get_volunteer_email` correctly
+  returns only verified emails. This is expected behaviour, not a bug.
+- **Cleanup (checked):** 0 test users, NGOs, opportunities (NGO table and index), applications or
+  profiles left.
+- **Not covered here:** the browser UI itself (no browser in this session), password reset, and email
+  verification codes.
