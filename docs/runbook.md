@@ -1020,3 +1020,27 @@ Account: Volunteer (170813308606). Region: us-east-1. Details: `docs/matching.md
 **Verified live:** "test" (1 of 5 skills, Friday start) went from 0.5782 to 0.3469. That equals 0.6802 × 0.6 × 0.85 and is shown as 35%, Low match.
 
 **Tests:** Volunteer 223 passed, NGO 54 passed.
+
+## Soft skill credit, coverage curve and location factor — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer (170813308606). Region: us-east-1. Details: `docs/matching.md` and `docs/AI_HANDOFF.md` §4.
+
+**Why:** synonyms got no credit, and a volunteer with 1 of 3 skills showed as Low. On the evaluation set (`scripts/matching_eval.py`), 5 right matches were shown Low.
+
+**Change:** a skill the volunteer doesn't list exactly gets partial credit from its cosine to the whole profile (0.22 → 0, 0.40 → full); coverage = 1 − (1 − share)²; × 0.9 when both locations are given and neither contains the other. Skill vectors are stored on `vl-opportunity-index` rows as `skillEmbeddings` at sync time. No IAM change: the task role already had UpdateItem on the index table and Titan access.
+
+**Deploy:**
+- Image `vl-volunteer-api:v7-soft-skills`.
+- Task definition `vl-volunteer-api:9`, a copy of `:8` with only the image changed (checked by diffing the two).
+- Rollout COMPLETED at 02:45 Beirut time, 1/1 running.
+- **Rollback:** `vl-volunteer-api:8`.
+
+**Verified live:**
+- `/me/profile` and `/me/recommendations` without a token return 401.
+- The new task served `GET /me/recommendations` with 200 from 02:48 to 02:54; no 5xx or tracebacks in the logs.
+- `skillEmbeddings` is filled on both upcoming open opportunities ("test": 5 of 5 skills, "First aid station": 3 of 3).
+- Evaluation against live Titan: NDCG@3 0.959, best match first 12 of 12, right matches 61% on average, irrelevant 16%, right matches shown Low 1 (was 5).
+
+**Known quirk:** "test" lists made-up skills ("sskkd", "sodk"). Against the junk test profile they get about 0.46 credit, so its live score (0.4618) is inflated. Real profiles are not affected the same way, but gibberish skills are not filtered.
+
+**Tests:** Volunteer 230 passed, NGO 54 passed.

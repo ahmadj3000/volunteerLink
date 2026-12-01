@@ -88,8 +88,8 @@ outbound traffic only.
 |---|---|---|
 | API Gateway | `ozb9ner0t1` | `57bc1lggo1` |
 | ECS cluster / service | `vl-ngo-cluster` / `vl-ngo-api-service` | `vl-volunteer-cluster` / `vl-volunteer-api-service` |
-| Current task definition | `vl-ngo-api:3` (image `vl-ngo-api:v3-matching-sync`) | `vl-volunteer-api:8` (image `vl-volunteer-api:v6-skills`) |
-| Rollback task definition | `vl-ngo-api:2` (the revision before the matching sync) | `vl-volunteer-api:7` (image `v5-availability`) |
+| Current task definition | `vl-ngo-api:3` (image `vl-ngo-api:v3-matching-sync`) | `vl-volunteer-api:9` (image `vl-volunteer-api:v7-soft-skills`) |
+| Rollback task definition | `vl-ngo-api:2` (the revision before the matching sync) | `vl-volunteer-api:8` (image `v6-skills`) |
 | ECR repo | `vl-ngo-api` | `vl-volunteer-api` (tags IMMUTABLE: always use a new tag) |
 | Logs | `/ecs/vl-ngo-api` | `/ecs/vl-volunteer-api` |
 | DynamoDB | `vl-ngos`, `vl-opportunities` | `vl-volunteers`, `vl-applications`, `vl-opportunity-slots`, `vl-opportunity-index`, `vl-volunteer-embeddings` |
@@ -207,7 +207,7 @@ To run Titan locally against the real code:
 ## 5. Running and testing
 
 - **Backend tests** (Python 3.13; install `requirements.txt` plus pytest in a venv):
-  - `cd backend/volunteer && python -m pytest`: 223 pass.
+  - `cd backend/volunteer && python -m pytest`: 230 pass.
   - `cd backend/ngo && python -m pytest`: 54 pass.
   - Lambdas: `backend/email_worker`, `backend/post_confirmation`.
 - **Frontend:** `cd frontend && npm install && npm run dev` (port 5173).
