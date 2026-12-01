@@ -136,6 +136,23 @@ def attach_opportunity_embedding(opportunity_id, updated_at, record):
         raise
 
 
+def attach_skill_embeddings(opportunity_id, updated_at, skill_embeddings):
+    """Store {"modelId", "dimensions", "vectors": {skill: packed}} on an index row, only if
+    the row is still the version the skills came from (same rule as the main vector)."""
+    try:
+        opportunity_index().update_item(
+            Key={"opportunityId": opportunity_id},
+            UpdateExpression="SET skillEmbeddings = :s",
+            ConditionExpression="updatedAt = :u",
+            ExpressionAttributeValues={":s": skill_embeddings, ":u": updated_at},
+        )
+        return True
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False
+        raise
+
+
 def open_opportunities():
     """Every open opportunity. A full Scan: fine at demo scale (tens to a few
     hundred rows); see the scaling note in docs/matching.md."""
