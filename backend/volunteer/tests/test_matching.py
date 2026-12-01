@@ -587,3 +587,50 @@ def test_rank_volunteers_applies_availability_too(db, titan):
 def test_unscored_items_stay_last_after_adjustment():
     out = service.apply_availability([("a", 0.9), ("b", None), ("c", 0.8)], {"a": False, "c": True})
     assert out == [("c", 0.8), ("a", 0.765), ("b", None)]
+
+
+# --- skills blended into the score ---
+
+@pytest.mark.parametrize("mine, required, share", [
+    (["first aid", "arabic"], ["first aid", "cpr", "fire", "driving", "cooking"], 0.2),
+    (["First Aid "], ["first aid"], 1.0),                 # trimmed, case-insensitive
+    (["driving"], ["first aid", "nursing"], 0.0),
+    (["anything"], [], 1.0),                              # no skills required: no penalty
+    ([], ["first aid"], 0.0),
+    (["cooking"], ["Cooking", "cooking"], 1.0),           # duplicates collapse
+])
+def test_skill_share(mine, required, share):
+    assert service.skill_share(mine, required) == pytest.approx(share)
+
+
+def test_match_factor_combines_skills_and_availability():
+    opp = {"skills": ["first aid", "cpr"], "startAt": TUE_MORNING}
+    assert service.match_factor({"skills": ["first aid", "cpr"], "availability": ["weekdays"]}, opp) == pytest.approx(1.0)
+    assert service.match_factor({"skills": ["first aid"], "availability": ["weekdays"]}, opp) == pytest.approx(0.75)
+    assert service.match_factor({"skills": [], "availability": ["weekends"]}, opp) == pytest.approx(0.5 * 0.85)
+
+
+def test_one_of_five_skills_scores_well_below_a_full_skill_match(db, titan):
+    # The live case that started this: 1 of 5 skills must not look like a good match.
+    add_opportunity(db, "few", "Volunteer help", ["help", "cpr", "fire", "rescue", "logistics"], start=SAT_MORNING)
+    add_opportunity(db, "all", "Volunteer help", ["help"], start=SAT_MORNING)
+    db.profiles["vol-1"] = {"volunteerId": "vol-1", "skills": ["help"], "availability": ["weekends"]}
+
+    items = {i["opportunityId"]: i["score"] for i in service.recommend("vol-1", 10)["items"]}
+
+    assert items["all"] > items["few"]
+
+
+def test_skill_share_reorders_applicants(db, titan):
+    add_opportunity(db, "opp", "Clinic", ["first aid", "nursing"], start=SAT_MORNING)
+    db.profiles["both"] = {"volunteerId": "both", "skills": ["first aid", "nursing"]}
+    db.profiles["one"] = {"volunteerId": "one", "skills": ["first aid"]}
+
+    ranked = service.rank_volunteers("opp", ["one", "both"])
+
+    assert [r["volunteerId"] for r in ranked] == ["both", "one"]
+
+
+def test_apply_factors_scales_and_resorts():
+    out = service.apply_factors([("a", 0.9), ("b", None), ("c", 0.6)], {"a": 0.5, "c": 1.0})
+    assert out == [("c", 0.6), ("a", 0.45), ("b", None)]

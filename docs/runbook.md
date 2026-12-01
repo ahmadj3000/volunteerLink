@@ -1000,3 +1000,23 @@ Account: Volunteer — 170813308606. Region: us-east-1. Code: `main` after PR #6
 - Both opportunity vectors' `sourceTextHash` matches the new text, which includes the Availability line.
 - Tests: Volunteer 213 passed, NGO 54 passed, frontend lint and build OK.
 - Not checked live: the NGO dashboard with an NGO account.
+
+---
+
+## Skills blended into the match score — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer (170813308606). Region: us-east-1. Details: `docs/matching.md`, "Skills blended into the score".
+
+**Why:** a volunteer with 1 of 5 required skills was shown 58% ("Good match").
+
+**Change:** score = similarity × (0.5 + 0.5 × share of required skills) × 0.85 when availability misfits.
+
+**Deploy:**
+- Image `vl-volunteer-api:v6-skills`.
+- Task definition `vl-volunteer-api:8`, a copy of `:7` with only the image changed.
+- Rollout COMPLETED, 1/1 running.
+- **Rollback:** `vl-volunteer-api:7`.
+
+**Verified live:** "test" (1 of 5 skills, Friday start) went from 0.5782 to 0.3469. That equals 0.6802 × 0.6 × 0.85 and is shown as 35%, Low match.
+
+**Tests:** Volunteer 223 passed, NGO 54 passed.
