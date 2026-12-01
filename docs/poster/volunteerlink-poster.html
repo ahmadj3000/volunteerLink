@@ -11,11 +11,12 @@
   (the AWS architecture), one accent colour, generous type.
   Print: open in Chrome or Edge > Print > Save as PDF (paper size is set by @page).
   Every number comes from docs/runbook.md and docs/matching.md.
+  Layout rule: every panel has a fixed share of its column and must not overflow it.
+  Open with ?check to outline any panel whose content does not fit.
 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
+  /* Geist is self-hosted (OFL, copied from frontend's @fontsource-variable/geist) so print works offline. */
+  @font-face { font-family: "Geist"; src: url("fonts/geist-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
   @page { size: 36in 24in; margin: 0; }
   :root {
     --green: #1f5c45;        /* VolunteerLink forest green, the only accent */
@@ -23,106 +24,136 @@
     --green-wash: #e7f0eb;
     --green-line: #b9d1c4;
     --ink: #17221f;
-    --muted: #4c5b56;
+    --muted: #4a5853;
     --line: #d5dfdb;
     --paper: #f6f8f7;
     --card: #ffffff;
-    --r: 0.22in;             /* one radius for the whole poster */
+    --r: 0.22in;             /* panels and diagram boxes */
+    --r-sm: 0.14in;          /* nodes and chips inside a panel */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: #dfe6e3; }
-  body { font-family: "Geist", "Segoe UI", system-ui, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Geist", "Segoe UI", system-ui, sans-serif; color: var(--ink); font-feature-settings: "tnum" 1; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   /* Screen: scale the true-size poster to fit the window. Print: 1:1. */
   .stage { width: 36in; height: 24in; transform-origin: top left; }
-  @media screen { body { overflow: auto; } .stage { margin: 0 auto; } }
+  @media screen { .stage { margin: 0 auto; } }
   @media print { html, body { background: var(--paper); } .stage { transform: none !important; } }
 
   .poster {
-    width: 36in; height: 24in; background: var(--paper);
-    padding: 0.9in 1.1in 0.85in;
-    display: grid; grid-template-rows: auto 1fr auto; gap: 0.55in;
+    width: 36in; height: 24in; background: var(--paper); overflow: hidden;
+    padding: 0.6in 0.9in 0.45in;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 0.32in;
   }
 
-  /* ---------- Header: title left, billboard takeaway, QR right ---------- */
-  header { display: grid; grid-template-columns: 1fr auto; gap: 0.8in; align-items: end; }
-  .course { font: 500 0.27in/1 "Geist Mono", monospace; color: var(--green); letter-spacing: 0.04em; }
-  h1 { font-size: 1.55in; line-height: 0.95; font-weight: 700; letter-spacing: -0.035em; margin-top: 0.2in; }
+  /* ---------- Header ---------- */
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.8in; align-items: end; }
+  .course { font-size: 0.25in; font-weight: 600; color: var(--green); letter-spacing: 0.08em; }
+  h1 { font-size: 1.05in; line-height: 0.95; font-weight: 700; letter-spacing: -0.04em; margin-top: 0.14in; }
   h1 span { color: var(--green); }
-  .billboard { margin-top: 0.3in; font-size: 0.62in; line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; max-width: 24in; }
+  .billboard { margin-top: 0.16in; font-size: 0.44in; line-height: 1.14; font-weight: 500; letter-spacing: -0.022em; max-width: 26in; }
   .billboard strong { color: var(--green); font-weight: 700; }
-  .team { margin-top: 0.3in; font-size: 0.3in; color: var(--muted); }
+  .team { margin-top: 0.16in; font-size: 0.29in; color: var(--muted); }
   .team b { color: var(--ink); font-weight: 600; }
-  .qr { display: grid; justify-items: center; gap: 0.14in; padding: 0.28in; background: var(--card); border-radius: var(--r); border: 1px solid var(--line); }
-  .qr img { width: 2.6in; height: 2.6in; display: block; }
+  .qr { display: grid; justify-items: center; gap: 0.12in; padding: 0.26in; background: var(--card); border-radius: var(--r); border: 1px solid var(--line); }
+  .qr img { width: 1.9in; height: 1.9in; display: block; image-rendering: pixelated; }
   .qr p { font-size: 0.22in; font-weight: 600; color: var(--green); text-align: center; line-height: 1.25; }
-  .qr small { display: block; font: 500 0.17in/1.3 "Geist Mono", monospace; color: var(--muted); }
+  .qr small { display: block; font-size: 0.17in; font-weight: 500; color: var(--muted); }
 
-  /* ---------- Three columns, widths as in the template (8.7 / 14.3 / 8.7 in) ---------- */
-  main { display: grid; grid-template-columns: 8.7fr 14.3fr 8.7fr; gap: 0.6in; min-height: 0; }
-  .col { display: grid; gap: 0.45in; align-content: start; min-height: 0; }
+  /* ---------- Columns: each panel gets a fixed share (flex-grow) of its column ---------- */
+  main { display: grid; grid-template-columns: 10.6fr 13.3fr 8.3fr; gap: 0.45in; min-height: 0; zoom: var(--k, 0.81); }
+  .col { display: flex; flex-direction: column; gap: 0.32in; min-height: 0; min-width: 0; }
+  .col > * { flex: 1 1 0; min-height: 0; }
 
-  section.panel { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: 0.42in 0.45in; }
-  h2 { font-size: 0.5in; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; color: var(--green-ink); }
-  h3 { font-size: 0.29in; line-height: 1.2; font-weight: 600; color: var(--ink); }
-  p, li, td { font-size: 0.255in; line-height: 1.42; color: var(--muted); }
+  .panel { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: 0.34in 0.38in; overflow: hidden; }
+  h2 { font-size: 0.48in; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; color: var(--green-ink); }
+  h3 { font-size: 0.295in; line-height: 1.2; font-weight: 600; color: var(--ink); }
+  p, li, td { font-size: 0.262in; line-height: 1.42; color: var(--muted); }
   p b, li b, td b { color: var(--ink); font-weight: 600; }
-  .stack { display: grid; gap: 0.26in; margin-top: 0.32in; }
-  .stack > div { display: grid; gap: 0.06in; }
+  .stack { display: grid; gap: 0.24in; margin-top: 0.28in; }
+  .stack > div { display: grid; gap: 0.05in; align-content: start; }
+  .stack.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 0.4in; }
 
-  ol.flow { list-style: none; display: grid; gap: 0.14in; counter-reset: s; }
-  ol.flow li { display: grid; grid-template-columns: 0.42in 1fr; gap: 0.16in; align-items: start; counter-increment: s; }
-  ol.flow li::before { content: counter(s); width: 0.42in; height: 0.42in; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; font-size: 0.22in; display: grid; place-items: center; margin-top: 0.02in; }
+  ol.flow { list-style: none; display: grid; gap: 0.12in; counter-reset: s; margin-top: 0.04in; }
+  ol.flow li { display: grid; grid-template-columns: 0.4in minmax(0, 1fr); gap: 0.16in; align-items: start; counter-increment: s; }
+  ol.flow li::before { content: counter(s); width: 0.4in; height: 0.4in; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; font-size: 0.21in; display: grid; place-items: center; margin-top: 0.01in; }
 
-  /* Design choices: grouped rows, one soft divider between rows */
-  table { width: 100%; border-collapse: collapse; margin-top: 0.3in; }
-  th { text-align: left; font: 500 0.18in/1 "Geist Mono", monospace; color: var(--green); letter-spacing: 0.04em; padding: 0 0 0.14in; }
-  td { vertical-align: top; padding: 0.15in 0; border-top: 1px solid var(--line); }
-  td:first-child { width: 36%; padding-right: 0.22in; }
-  td:first-child b { display: block; font-size: 0.255in; }
-  td:first-child span { font-size: 0.21in; color: var(--muted); }
+  /* AI matching callout inside the purpose panel */
+  .match { margin-top: 0.06in; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.14in; }
+  .match div { background: var(--green-wash); border-radius: var(--r-sm); padding: 0.14in 0.18in; display: grid; gap: 0.04in; align-content: start; }
+  .match b { font-size: 0.245in; color: var(--green-ink); font-weight: 600; line-height: 1.2; }
+  .match span { font-size: 0.215in; color: var(--muted); line-height: 1.32; }
+
+  /* Design choices: one soft divider between rows */
+  table { width: 100%; border-collapse: collapse; margin-top: 0.24in; }
+  th { text-align: left; font-size: 0.17in; font-weight: 600; color: var(--green); letter-spacing: 0.08em; padding: 0 0 0.1in; }
+  td { vertical-align: top; padding: 0.13in 0; border-top: 1px solid var(--line); font-size: 0.235in; line-height: 1.38; }
+  td:first-child { width: 35%; padding-right: 0.2in; }
+  td:first-child b { display: block; font-size: 0.245in; line-height: 1.25; }
+  td:first-child span { font-size: 0.19in; color: var(--muted); }
 
   /* ---------- Key visual: AWS architecture ---------- */
-  .arch { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: 0.42in 0.45in; display: grid; grid-template-rows: auto 1fr auto; gap: 0.3in; min-height: 0; }
+  .col.center > .arch { flex-grow: 4.6; }
+  .arch { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.24in; }
   .arch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.3in; }
-  .arch-head p { font-size: 0.23in; }
-  .diagram { position: relative; border: 2px dashed var(--green-line); border-radius: var(--r); padding: 0.55in 0.35in 0.3in; background: #fbfdfc; }
-  .cloud-tag { position: absolute; top: -0.2in; left: 0.3in; background: var(--green); color: #fff; font: 500 0.19in/1 "Geist Mono", monospace; padding: 0.09in 0.18in; border-radius: 0.2in; letter-spacing: 0.03em; }
-  .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3in; }
-  .zone { border: 1.5px solid var(--green-line); border-radius: var(--r); padding: 0.32in 0.24in 0.24in; position: relative; background: var(--green-wash); }
-  .zone-tag { position: absolute; top: -0.17in; left: 0.22in; background: var(--card); border: 1.5px solid var(--green-line); border-radius: 0.2in; padding: 0.05in 0.15in; font: 600 0.18in/1.2 "Geist", sans-serif; color: var(--green-ink); }
-  .lane { display: grid; gap: 0.12in; }
-  .node { background: var(--card); border: 1.5px solid var(--line); border-radius: 0.14in; padding: 0.13in 0.17in; display: grid; gap: 0.02in; }
-  .node b { font-size: 0.235in; color: var(--ink); font-weight: 600; line-height: 1.2; }
-  .node span { font-size: 0.18in; color: var(--muted); line-height: 1.3; }
+  .arch-head p { font-size: 0.22in; }
+  .diagram { position: relative; border: 2px dashed var(--green-line); border-radius: var(--r); padding: 0.44in 0.28in 0.24in; background: #fbfdfc; display: grid; align-content: space-between; min-height: 0; }
+  .cloud-tag { position: absolute; top: -0.19in; left: 0.3in; background: var(--green); color: #fff; font-size: 0.18in; font-weight: 600; padding: 0.08in 0.18in; border-radius: 0.2in; letter-spacing: 0.06em; }
+  .edge { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.26in; margin-bottom: 0.36in; }
+  .zones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.28in; }
+  .zone { border: 1.5px solid var(--green-line); border-radius: var(--r); padding: 0.34in 0.26in 0.26in; position: relative; background: var(--green-wash); }
+  .zone-tag { position: absolute; top: -0.16in; left: 0.2in; background: var(--card); border: 1.5px solid var(--green-line); border-radius: 0.2in; padding: 0.04in 0.15in; font-size: 0.175in; font-weight: 600; line-height: 1.2; color: var(--green-ink); }
+  .lane { display: grid; gap: 0.09in; }
+  .node { background: var(--card); border: 1.5px solid var(--line); border-radius: var(--r-sm); padding: 0.12in 0.17in; display: grid; gap: 0.02in; align-content: start; min-width: 0; }
+  .node b { font-size: 0.255in; color: var(--ink); font-weight: 600; line-height: 1.2; }
+  .node span { font-size: 0.195in; color: var(--muted); line-height: 1.3; }
   .node.key { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
-  .down { justify-self: center; font: 600 0.22in/1 "Geist Mono", monospace; color: var(--green); }
-  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.12in; }
-  .edge { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.24in; margin-bottom: 0.38in; }
-  .client { border-style: dashed; border-color: var(--green); background: var(--card); }
-  .cross { margin: 0.22in 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0.16in; align-items: center; background: var(--card); border: 1.5px dashed var(--green); border-radius: 0.14in; padding: 0.14in 0.2in; }
-  .cross b { font-size: 0.22in; color: var(--green-ink); }
-  .cross span { font-size: 0.19in; color: var(--muted); }
-  .org { margin-top: 0.24in; display: grid; grid-template-columns: auto 1fr; gap: 0.18in; align-items: center; padding: 0.14in 0.2in; border-radius: 0.14in; background: var(--card); border: 1.5px solid var(--line); }
-  .org b { font-size: 0.22in; } .org span { font-size: 0.19in; color: var(--muted); }
-  .legend { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0.18in 0.45in; }
-  .legend div { display: flex; align-items: center; gap: 0.12in; font-size: 0.2in; color: var(--muted); }
-  .sw { width: 0.5in; height: 0; border-top: 3px solid var(--green); }
+  .node.client { border-style: dashed; border-color: var(--green); }
+  .down { justify-self: center; font-size: 0.22in; font-weight: 600; line-height: 1; color: var(--green); }
+  .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.1in; }
+  .seq { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.08in; align-items: stretch; }
+  .seq .down { align-self: center; }
+  .band { margin-top: 0.2in; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.16in; align-items: center; background: var(--card); border-radius: var(--r-sm); padding: 0.12in 0.2in; border: 1.5px solid var(--line); }
+  .band.cross { border: 1.5px dashed var(--green); }
+  .band b { font-size: 0.235in; color: var(--green-ink); }
+  .band span { font-size: 0.195in; color: var(--muted); line-height: 1.3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.14in 0.45in; }
+  .legend div { display: flex; align-items: center; gap: 0.12in; font-size: 0.19in; color: var(--muted); }
+  .sw { width: 0.5in; height: 0; border-top: 3px solid var(--green); flex: none; }
   .sw.dash { border-top-style: dashed; }
   .sw.box { width: 0.36in; height: 0.24in; border: 1.5px solid var(--green-line); background: var(--green-wash); border-radius: 0.06in; }
   .sw.key { width: 0.36in; height: 0.24in; border: 2px solid var(--green); border-radius: 0.06in; background: #fff; }
 
   /* ---------- Right column ---------- */
-  .cost-hero { margin-top: 0.3in; display: flex; align-items: baseline; gap: 0.16in; }
-  .cost-hero .big { font-size: 1.25in; line-height: 0.9; font-weight: 700; letter-spacing: -0.04em; color: var(--green); }
-  .cost-hero .unit { font-size: 0.32in; font-weight: 600; color: var(--ink); }
-  .split { margin-top: 0.22in; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.14in; }
-  .split div { background: var(--green-wash); border-radius: 0.14in; padding: 0.14in 0.16in; }
-  .split b { display: block; font-size: 0.34in; color: var(--green-ink); letter-spacing: -0.02em; }
-  .split span { font-size: 0.18in; color: var(--muted); line-height: 1.25; display: block; }
+  .cost-hero { margin-top: 0.24in; display: flex; align-items: baseline; gap: 0.16in; }
+  .cost-hero .big { font-size: 1.35in; line-height: 0.9; font-weight: 700; letter-spacing: -0.04em; color: var(--green); }
+  .cost-hero .unit { font-size: 0.3in; font-weight: 600; color: var(--ink); }
+  .split { margin-top: 0.2in; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.12in; }
+  .split div { background: var(--green-wash); border-radius: var(--r-sm); padding: 0.13in 0.15in; }
+  .split b { display: block; font-size: 0.36in; color: var(--green-ink); letter-spacing: -0.02em; }
+  .split span { font-size: 0.195in; color: var(--muted); line-height: 1.25; display: block; }
+  .col.right > .cost { flex-grow: 1.1; }
+  .col.right > .security { flex-grow: 1.1; }
+  .col.right p { font-size: 0.31in; }
+  .col.right .stack { gap: 0.3in; margin-top: 0.32in; }
+  .col.left > .purpose { flex-grow: 1.32; }
+  .col.left > .choices { flex-grow: 1; }
 
-  footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.21in; color: var(--muted); border-top: 1px solid var(--line); padding-top: 0.24in; }
+  /* Every feature, by role: full-width strip above the footer */
+  .features { padding: 0.2in 0.38in 0.22in; zoom: var(--kf, 1); }
+  .features-head { display: flex; align-items: baseline; gap: 0.4in; }
+  .features h2 { font-size: 0.4in; }
+  .features-head p { font-size: 0.21in; }
+  .roles { margin-top: 0.12in; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4in; }
+  .roles h3 { font-size: 0.24in; color: var(--green-ink); padding-bottom: 0.04in; border-bottom: 1.5px solid var(--green-line); margin-bottom: 0.08in; }
+  .roles ul { list-style: none; display: grid; gap: 0.02in; }
+  .roles li { font-size: 0.2in; line-height: 1.25; padding-left: 0.2in; position: relative; }
+  .roles li::before { content: ""; position: absolute; left: 0; top: 0.09in; width: 0.08in; height: 0.08in; border-radius: 0.02in; background: var(--green); }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 0.5in; font-size: 0.2in; color: var(--muted); border-top: 1px solid var(--line); padding-top: 0.2in; }
   footer b { color: var(--ink); font-weight: 600; }
+
+  /* ?check: outline panels whose content does not fit */
+  .overflowing { outline: 0.08in solid #c0392b; outline-offset: -0.08in; }
 </style>
 </head>
 <body>
@@ -134,7 +165,7 @@
     <div>
       <p class="course">CMPS 297U &nbsp;|&nbsp; CLOUD COMPUTING &nbsp;|&nbsp; AWS PROJECT POSTER</p>
       <h1>Volunteer<span>Link</span></h1>
-      <p class="billboard">Connects volunteers in Lebanon with NGO opportunities, and <strong>uses AI to rank each opportunity by how well it fits the volunteer.</strong></p>
+      <p class="billboard">Connects volunteers in Lebanon with NGO opportunities, and <strong>uses AI to rank opportunities for each volunteer and applicants for each NGO.</strong></p>
       <p class="team"><b>Tarek Kaadan</b>, <b>Malek Takieddine</b>, <b>Ahmad Jaber</b> &nbsp;|&nbsp; [Section / semester]</p>
     </div>
     <div class="qr">
@@ -147,126 +178,157 @@
   <main>
 
     <!-- LEFT -->
-    <div class="col">
-      <section class="panel">
+    <div class="col left">
+      <section class="panel purpose">
         <h2>Project purpose &amp; function</h2>
         <div class="stack">
           <div>
             <h3>Problem and intended users</h3>
-            <p><b>Volunteers</b> struggle to find causes that fit their skills and time, and <b>NGOs</b> lose time screening applicants by hand. Admins need to vet NGOs before they recruit.</p>
+            <p><b>Volunteers</b> struggle to find causes that fit their skills and time, and <b>NGOs</b> lose time screening applicants by hand.</p>
           </div>
           <div>
             <h3>What the system does</h3>
-            <p>NGOs register, get approved, post opportunities and accept or reject applicants within capacity. Volunteers build a profile, browse, apply and track decisions, with email at every step.</p>
+            <p>NGOs register and admins approve or reject them. NGOs post, edit and close opportunities, flag urgent ones, and accept or reject applicants within capacity. Volunteers build a profile, browse, apply and track decisions, with email at every step.</p>
           </div>
           <div>
-            <h3>Main outcome</h3>
-            <p>Each volunteer gets a <b>ranked "Recommended for you" list</b>, scored by an Amazon Titan embedding model against their skills, availability, location and bio.</p>
+            <h3>Main outcome: AI ranking on both sides</h3>
+            <div class="match">
+              <div><b>Recommended for you</b><span>Opportunities ranked as a % match; each page shows the skills you have and lack.</span></div>
+              <div><b>Best-matched applicants</b><span>NGOs review applicants best match first, next to applications, pending and places filled.</span></div>
+            </div>
+            <p style="margin-top:0.08in">Titan text similarity, weighted by the <b>share of required skills</b>, and <b>×0.85</b> when the start is outside the volunteer's days.</p>
           </div>
           <div>
             <h3>Typical user flow</h3>
             <ol class="flow">
               <li><p><b>Sign in</b> with Cognito and open Recommended for you.</p></li>
               <li><p><b>Apply</b> to the best match; the NGO is emailed straight away.</p></li>
-              <li><p>The NGO <b>accepts</b>; the volunteer gets the decision and a reminder the day before.</p></li>
+              <li><p>The NGO <b>accepts</b> the top match; the volunteer gets the decision, then a reminder the day before.</p></li>
             </ol>
           </div>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel choices">
         <h2>Design choices &amp; rationale</h2>
         <table>
           <thead><tr><th>CHOICE</th><th>WHY IT FITS / TRADE-OFF</th></tr></thead>
           <tbody>
-            <tr><td><b>ECS Fargate APIs</b><span>Compute / hosting</span></td><td>FastAPI containers behind API Gateway and an internal ALB. No servers to patch; costs while idle.</td></tr>
+            <tr><td><b>ECS Fargate APIs</b><span>Compute / hosting</span></td><td>FastAPI containers behind API Gateway and an internal ALB. No servers to patch; bills while idle.</td></tr>
             <tr><td><b>Cognito + STS roles</b><span>Identity / IAM</span></td><td>Groups gate each role. Services call each other by AssumeRole + SigV4, so no stored keys.</td></tr>
             <tr><td><b>DynamoDB</b><span>Data / storage</span></td><td>Key-value access by id. Transactions stop over-accepting; no SQL joins.</td></tr>
-            <tr><td><b>Streams, Step Functions</b><span>Queue / workflow</span></td><td>Waits 48 h for a decision at no cost while idle; SQS retries emails, with a DLQ.</td></tr>
-            <tr><td><b>Bedrock Titan</b><span>AI matching</span></td><td>Semantic match inside the container, with no vector database. Ranking is a linear scan.</td></tr>
+            <tr><td><b>Streams, Step Functions, SQS</b><span>Queue / workflow</span></td><td>Waits days for a decision at no idle cost; SQS retries emails, with a DLQ.</td></tr>
+            <tr><td><b>Bedrock Titan</b><span>AI matching</span></td><td>Semantic match inside the container, no vector database. Ranking is a linear scan.</td></tr>
+            <tr><td><b>CloudWatch Logs</b><span>Monitoring / logs</span></td><td>One log group per API and Lambda, plus workflow history. No alarms yet.</td></tr>
           </tbody>
         </table>
       </section>
     </div>
 
-    <!-- CENTER: key visual -->
-    <section class="arch">
-      <div class="arch-head">
-        <h2>AWS architecture</h2>
-        <p>Three AWS accounts in one Organization, us-east-1</p>
-      </div>
-
-      <div class="diagram">
-        <span class="cloud-tag">AWS CLOUD  |  us-east-1</span>
-
-        <div class="edge">
-          <div class="node client"><b>Volunteer / NGO / Admin</b><span>Browser, HTTPS</span></div>
-          <div class="node"><b>CloudFront + S3</b><span>Static React site</span></div>
-          <div class="node"><b>Amazon Cognito</b><span>Sign-in, groups, JWT access tokens</span></div>
+    <!-- CENTER: key visual, then how it scales -->
+    <div class="col center">
+      <section class="panel arch">
+        <div class="arch-head">
+          <h2>AWS architecture</h2>
+          <p>Three AWS accounts in one Organization, us-east-1</p>
         </div>
 
-        <div class="zones">
-          <div class="zone">
-            <span class="zone-tag">NGO account</span>
-            <div class="lane">
-              <div class="node"><b>API Gateway (HTTP API)</b><span>JWT authorizer, throttling, CORS</span></div>
-              <span class="down">↓ VPC link</span>
-              <div class="node"><b>Internal ALB</b><span>No public listener</span></div>
-              <span class="down">↓</span>
-              <div class="node key"><b>ECS Fargate: NGO API</b><span>Registration, posting, applicant review</span></div>
-              <span class="down">↓</span>
-              <div class="row2">
-                <div class="node"><b>DynamoDB</b><span>vl-ngos</span></div>
-                <div class="node"><b>DynamoDB</b><span>vl-opportunities</span></div>
+        <div class="diagram">
+          <span class="cloud-tag">AWS CLOUD &nbsp;|&nbsp; us-east-1</span>
+
+          <div>
+            <div class="edge">
+              <div class="node client"><b>Volunteer / NGO / Admin</b><span>Browser, HTTPS</span></div>
+              <div class="node"><b>CloudFront + S3</b><span>React site, in the NGO account</span></div>
+              <div class="node"><b>Amazon Cognito</b><span>Sign-in, JWTs; a post-confirmation Lambda sets the group</span></div>
+            </div>
+
+            <div class="zones">
+              <div class="zone">
+                <span class="zone-tag">NGO account</span>
+                <div class="lane">
+                  <div class="node"><b>API Gateway (HTTP API)</b><span>Auth in FastAPI; IAM for internal</span></div>
+                  <span class="down">↓ VPC link</span>
+                  <div class="node"><b>Internal ALB</b><span>No public listener</span></div>
+                  <span class="down">↓</span>
+                  <div class="node key"><b>ECS Fargate: NGO API</b><span>Registration, posting, applicant review</span></div>
+                  <span class="down">↓</span>
+                  <div class="row2">
+                    <div class="node"><b>DynamoDB</b><span>vl-ngos</span></div>
+                    <div class="node"><b>DynamoDB</b><span>vl-opportunities</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="zone">
+                <span class="zone-tag">Volunteer account</span>
+                <div class="lane">
+                  <div class="node"><b>API Gateway (HTTP API)</b><span>JWT for browsers, IAM for internal</span></div>
+                  <span class="down">↓ VPC link</span>
+                  <div class="node"><b>Internal ALB</b><span>No public listener</span></div>
+                  <span class="down">↓</span>
+                  <div class="node key"><b>ECS Fargate: Volunteer API</b><span>Profiles, applications, AI ranking</span></div>
+                  <span class="down">↓</span>
+                  <div class="row2">
+                    <div class="node"><b>DynamoDB</b><span>volunteers, applications, AI index</span></div>
+                    <div class="node"><b>Bedrock Titan</b><span>512-number embeddings</span></div>
+                  </div>
+                  <span class="down">↓ table stream</span>
+                  <div class="seq">
+                    <div class="node"><b>EventBridge Pipe → Step Functions</b><span>48 h wait, NGO reminder, expiry 48 h later</span></div>
+                    <span class="down">→</span>
+                    <div class="node"><b>SQS → Lambda → SES</b><span>New applicant, NGO reminder, decision, expired, event reminder</span></div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="zone">
-            <span class="zone-tag">Volunteer account</span>
-            <div class="lane">
-              <div class="node"><b>API Gateway (HTTP API)</b><span>JWT for browsers, IAM for internal</span></div>
-              <span class="down">↓ VPC link</span>
-              <div class="node"><b>Internal ALB</b><span>No public listener</span></div>
-              <span class="down">↓</span>
-              <div class="node key"><b>ECS Fargate: Volunteer API</b><span>Profiles, applications, AI matching</span></div>
-              <span class="down">↓</span>
-              <div class="row2">
-                <div class="node"><b>DynamoDB</b><span>volunteers, applications, AI index</span></div>
-                <div class="node"><b>Bedrock Titan</b><span>512-number embeddings</span></div>
-              </div>
-              <span class="down">↓ table stream</span>
-              <div class="node"><b>Pipe → EventBridge → Step Functions</b><span>48 h decision wait, reminder, expiry</span></div>
-              <span class="down">↓</span>
-              <div class="node"><b>SQS → Lambda → SES</b><span>Applicant, decision and reminder emails</span></div>
+          <div>
+            <div class="band cross">
+              <span class="sw dash"></span>
+              <div><b>Cross-account calls, both ways: STS AssumeRole + SigV4</b><br><span>NGO API reads ranked applicants, records decisions and syncs every create, edit and close to the AI index (admin resync repairs misses). Volunteer API reads opportunity details. Each side accepts one exact caller role.</span></div>
+            </div>
+            <div class="band">
+              <span class="sw box"></span>
+              <div><b>Management account: AWS Organizations</b><br><span>Terraform-managed SCPs: us-east-1 only, Titan only, no root user, no public load balancers or costly services, audit logs protected. Budgets and IAM Identity Center sign-in</span></div>
             </div>
           </div>
         </div>
 
-        <div class="cross">
-          <span class="sw dash"></span>
-          <div><b>Cross-account calls: STS AssumeRole + SigV4</b><br><span>NGO API reads applicants and records decisions; it pushes each opportunity to the AI index. Only one exact caller role is accepted.</span></div>
+        <div class="legend">
+          <div><span class="sw"></span>Request path (top to bottom)</div>
+          <div><span class="sw dash"></span>Cross-account / client</div>
+          <div><span class="sw box"></span>Account boundary</div>
+          <div><span class="sw key"></span>Our application code</div>
         </div>
-        <div class="org">
-          <span class="sw box"></span>
-          <div><b>Management account: AWS Organizations</b><br><span>SCP guardrails (us-east-1 only, Titan models only), budgets and IAM Identity Center sign-in</span></div>
-        </div>
-      </div>
+      </section>
 
-      <div class="legend">
-        <div><span class="sw"></span>Request path (top to bottom)</div>
-        <div><span class="sw dash"></span>Cross-account / client</div>
-        <div><span class="sw box"></span>Account boundary</div>
-        <div><span class="sw key"></span>Our application code</div>
-      </div>
-    </section>
+      <section class="panel scale">
+        <h2>Scalability analysis</h2>
+        <div class="stack trio">
+          <div>
+            <h3>Expected workload</h3>
+            <p>Assumed pilot: hundreds of volunteers, tens of NGOs, low concurrency, bursts when an urgent opportunity is posted.</p>
+          </div>
+          <div>
+            <h3>How it scales</h3>
+            <p>API Gateway, on-demand DynamoDB, Step Functions, SQS and Lambda scale automatically. Fargate adds tasks behind the ALB.</p>
+          </div>
+          <div>
+            <h3>Limits and bottlenecks</h3>
+            <p>One task per API, no auto scaling yet; ranking scans every open opportunity. Fix: target-tracking scaling, then a vector index.</p>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <!-- RIGHT -->
-    <div class="col">
-      <section class="panel">
+    <div class="col right">
+      <section class="panel cost">
         <h2>Cost summary</h2>
         <div class="cost-hero"><span class="big">~$58</span><span class="unit">/ month</span></div>
-        <p style="margin-top:0.12in">Both APIs running 24/7 (about $29 each). Pausing tasks between demos cuts Fargate cost; the ALBs keep billing.</p>
+        <p style="margin-top:0.1in">Both APIs running 24/7, about $29 each. Pausing tasks between demos cuts Fargate cost; the ALBs keep billing.</p>
         <div class="split">
           <div><b>$16.20</b><span>ALB per API, 56%</span></div>
           <div><b>$8.90</b><span>Fargate task per API</span></div>
@@ -275,7 +337,7 @@
         <div class="stack">
           <div>
             <h3>Usage assumptions</h3>
-            <p>us-east-1 list prices; one 0.25 vCPU / 0.5 GB task per API; demo traffic. The serverless workflow, Titan and email cost <b>under $0.10</b> for the whole demo.</p>
+            <p>us-east-1 list prices; one 0.25 vCPU / 0.5 GB task per API; demo traffic. Workflow, Titan and email cost <b>under $0.10</b> for the whole demo.</p>
           </div>
           <div>
             <h3>Main cost drivers</h3>
@@ -284,38 +346,20 @@
         </div>
       </section>
 
-      <section class="panel">
-        <h2>Scalability analysis</h2>
-        <div class="stack">
-          <div>
-            <h3>Expected workload</h3>
-            <p>Assumed pilot: hundreds of volunteers, tens of NGOs, low concurrency, bursts when an urgent opportunity is posted.</p>
-          </div>
-          <div>
-            <h3>How it scales</h3>
-            <p>API Gateway, DynamoDB on demand, Step Functions, SQS and Lambda scale automatically. Fargate scales by task count behind the ALB.</p>
-          </div>
-          <div>
-            <h3>Limits and bottlenecks</h3>
-            <p>One task per API, no auto scaling yet; ranking scans every open opportunity. Fix: target-tracking scaling, then a vector index once the catalogue is large.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="panel">
+      <section class="panel security">
         <h2>Security analysis</h2>
         <div class="stack">
           <div>
             <h3>Identity and permissions</h3>
-            <p>Tokens are checked twice (API Gateway, then FastAPI). Sign-up never grants admin. Each task role reaches only its own tables.</p>
+            <p>FastAPI checks every token. Sign-up never grants admin. Each task role reaches only its own tables, and Bedrock only for Titan.</p>
           </div>
           <div>
             <h3>Network access</h3>
-            <p>Only CloudFront and API Gateway are public. ALBs are internal; security groups chain VPC link → ALB → task, with no inbound from the internet.</p>
+            <p>Only CloudFront, Cognito and API Gateway are public. ALBs are internal; task IPs are outbound only; security groups chain VPC link → ALB → task.</p>
           </div>
           <div>
             <h3>Data protection</h3>
-            <p>HTTPS end to end, DynamoDB and SQS encrypted at rest, workflow tokens kept server-side.</p>
+            <p>HTTPS to API Gateway, DynamoDB and SQS encrypted at rest. NGOs see a match score, never a volunteer's profile vector.</p>
           </div>
           <div>
             <h3>Main risk and mitigation</h3>
@@ -326,9 +370,66 @@
     </div>
   </main>
 
+  <!-- ===================== EVERY FEATURE ===================== -->
+  <section class="panel features">
+    <div class="features-head">
+      <h2>Every feature, by role</h2>
+      <p>All implemented and running on the live site.</p>
+    </div>
+    <div class="roles">
+      <div>
+        <h3>Volunteers</h3>
+        <ul>
+          <li>Dashboard: open opportunities, my applications, accepted, best match</li>
+          <li>Explore open opportunities, with urgent ones badged</li>
+          <li>Opportunity page: Strong, Good, Fair or Low match, skills you have and lack, availability and location fit</li>
+          <li>Recommended for you, ranked by % match</li>
+          <li>Apply with a message the NGO reads</li>
+          <li>Profile: skills, availability, location, about you</li>
+          <li>My applications: pending, accepted, rejected, expired</li>
+        </ul>
+      </div>
+      <div>
+        <h3>NGOs</h3>
+        <ul>
+          <li>Register the organization (name, contact email, location, description), then wait for approval</li>
+          <li>Dashboard: open opportunities, applications, pending review, places filled</li>
+          <li>Post opportunities: title, description, location, start and end, capacity, skills, urgent flag</li>
+          <li>Edit and close posts (closing asks to confirm)</li>
+          <li>Applicant count on every post</li>
+          <li>Best-matched pending applicants, ranked by AI score</li>
+          <li>Review applicants best match first; accept or reject up to capacity</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Accounts and admins</h3>
+        <ul>
+          <li>Sign up as Volunteer or NGO; verify by email code, with resend</li>
+          <li>NGO approvals: registrations, waiting, approved and rejected counts</li>
+          <li>Approve or reject each NGO</li>
+          <li>Resync the AI matching index</li>
+          <li>Sign-up can never create an admin</li>
+        </ul>
+      </div>
+      <div>
+        <h3>System, behind the scenes</h3>
+        <ul>
+          <li>5 emails: new applicant, NGO reminder, decision, expired, event reminder</li>
+          <li>48 h for a decision, an NGO reminder, then expiry 48 h later; event reminder the day before</li>
+          <li>Failed emails retry 3 times, then go to a dead-letter queue</li>
+          <li>Duplicate events and last-second decisions are handled safely</li>
+          <li>Volunteer email comes from Cognito, never from the browser</li>
+          <li>AI index synced on every create, edit and close; closed posts leave recommendations</li>
+          <li>Score: similarity × (0.5 + 0.5 × skills share) × 0.85 on availability mismatch, in Beirut time</li>
+          <li>Vectors re-made only when the text changes</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <footer>
-    <span><b>Implemented and verified</b> on live AWS, November 2026. Design and run notes: docs/runbook.md, docs/matching.md.</span>
-    <span>CMPS 297U Cloud Computing</span>
+    <span><b>Implemented and verified</b> on live AWS, November to December 2026. Live scores match a recomputation from stored vectors (0.7289 × 0.85 = 0.6196).</span>
+    <span>Notes: docs/runbook.md, docs/matching.md</span>
   </footer>
 </div>
 </div>
@@ -342,6 +443,15 @@
   }
   window.addEventListener('resize', fit)
   fit()
+
+  // ?check: mark any panel whose content is taller or wider than its box.
+  if (location.search.includes('check')) {
+    document.fonts.ready.then(() => {
+      document.querySelectorAll('.panel, header, footer').forEach(el => {
+        if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) el.classList.add('overflowing')
+      })
+    })
+  }
 </script>
 </body>
 </html>
