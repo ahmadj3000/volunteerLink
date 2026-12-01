@@ -856,6 +856,7 @@ link to the page. Lint + build pass; browser test pending (local `npm run dev`).
   second from an outdated browser tab was refused.
 - Confirmed the full opportunity displays 1 / 1 and disables Accept.
 - Reminder, expiry, and event-reminder verification remains with Ahmad.
+  (Reminder and expiry since verified live; see "Workflow reminder and expiry verified live" below.)
 
 ---
 
@@ -1044,3 +1045,18 @@ Account: Volunteer (170813308606). Region: us-east-1. Details: `docs/matching.md
 **Known quirk:** "test" lists made-up skills ("sskkd", "sodk"). Against the junk test profile they get about 0.46 credit, so its live score (0.4618) is inflated. Real profiles are not affected the same way, but gibberish skills are not filtered.
 
 **Tests:** Volunteer 230 passed, NGO 54 passed.
+
+## Workflow reminder and expiry verified live — Tarek Kaadan — 2026-12-01
+
+Account: Volunteer (170813308606). Region: us-east-1. No change made; this records an observation.
+
+**Reminder and expiry (verified, real 48 h timers, `decisionTimeoutSeconds` 172800):**
+- Execution `1b6c7bd9…` for application `9375ab70…_c4d81438…`, started 27 Nov 01:23 Beirut time.
+- 29 Nov 01:23: `CheckAfterFirstWait` → `StillPendingAfterFirstWait` → `RemindNgoAndWait`; worker log `sent ngo_reminder`.
+- 1 Dec 01:23: `CheckAfterSecondWait` → `Expire` → `NotifyExpired`; worker log `sent expired`. Execution SUCCEEDED.
+- Row in `vl-applications`: `status = expired`, `expiredAt = 2026-11-30T23:23:28.739Z`.
+- SES: deliveries at both times, 0 bounces, 0 rejects, 0 complaints. `vl-email-dlq` and `vl-events-dlq` = 0.
+
+**Event reminder (not yet verified):** three accepted applications are waiting in `WaitUntilReminder`.
+The first fires on **4 Dec 2026, 07:00 UTC (09:00 Beirut)** for opportunity `40f96ea0…` (starts 5 Dec);
+the others on 14 Dec 23:19 UTC and 25 Dec 11:22 UTC. Check the worker log for `sent event_reminder` after that.
