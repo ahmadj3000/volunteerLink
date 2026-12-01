@@ -61,7 +61,8 @@ export default function VolunteerDashboard() {
   const appsMore = Boolean(state.apps.data?.nextCursor)
   const recs = state.recs.data
   const recItems = Array.isArray(recs?.items) ? recs.items : []
-  const best = recs?.ranked ? recItems[0] : undefined
+  // A 0% top score means nothing fits yet, so it isn't shown as a "best match".
+  const best = recs?.ranked && recItems[0]?.score > 0 ? recItems[0] : undefined
   const plus = (n, more) => (more ? `${n}+` : n)
   const soonest = [...opps].sort((a, b) => String(a.startAt).localeCompare(String(b.startAt))).slice(0, 4)
 

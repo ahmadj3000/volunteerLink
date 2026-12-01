@@ -122,7 +122,7 @@ def evaluator(targets, rows, probe_pre, data, pairs, rank_pre):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--show", help="lo,hi,avail,loc,slo,shi,mode,w")
+    ap.add_argument("--show", help="lo,hi,avail,loc,slo,shi,mode,w,ns (9 values, e.g. 0.15,0.55,0.85,0.85,0.30,0.40,mult,0.7,1.0)")
     args = ap.parse_args()
     cache_path = os.path.join(ROOT, "scripts", ".matching_eval_cache.json")
     cache = ev.load_cache(cache_path)

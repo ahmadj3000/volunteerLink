@@ -226,8 +226,8 @@ def soft_skill_credit(cosine):
 
 def skill_coverage(volunteer_skills, required_skills, profile_vector=None, skill_vectors=None):
     """0..1 after the diminishing-returns curve. When nothing is required the share is
-    NO_SKILLS_SHARE: similarity alone then decides, and calibration stretches it, so a
-    full share would let an unrelated skill-less posting read "Strong".
+    NO_SKILLS_SHARE (1.0: no skill penalty, so calibrated similarity alone decides; see
+    the tuning note above for why it isn't lower).
     Without vectors (Bedrock down, or not made yet) only exact matches count."""
     required = sorted(_skill_set(required_skills))
     if not required:
@@ -265,11 +265,11 @@ def apply_factors(ranked, factors):
     """ranked: [(id, cosine | None)] from similarity.rank; factors: {id: multiplier}.
     Calibrates each cosine, scales it (rounded to 4 places like rank()), then re-sorts
     the same way rank() does (highest first, ties by id, unscored last in their original
-    order). Scores clamped to the same value keep their cosine order (to the 4 decimals
-    rank() keeps)."""
-    raw = dict(ranked)
+    order). Scores clamped to the same value (0 below the floor, the factor above the
+    ceiling) are ordered by cosine x factor, so fit still separates them."""
+    unclamped = {i: s * factors.get(i, 1.0) for i, s in ranked if s is not None}
     adjusted = [(i, s if s is None else round(calibrate(s) * factors.get(i, 1.0), 4)) for i, s in ranked]
-    scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], -raw[x[0]], x[0]))
+    scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], -unclamped[x[0]], x[0]))
     return scored + [x for x in adjusted if x[1] is None]
 
 

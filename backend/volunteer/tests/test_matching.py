@@ -581,7 +581,9 @@ def test_inconvenient_opportunities_are_listed_lower_not_dropped(db, titan):
 
 def test_fitting_opportunity_gets_the_calibrated_cosine_score(db, titan):
     add_opportunity(db, "a", "First aid station", ["first aid"], start=TUE_MORNING)
-    profile = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekdays"]}
+    # The unrelated bio keeps the cosine inside the curve's linear part (not clamped).
+    profile = {"volunteerId": "vol-1", "skills": ["first aid"], "availability": ["weekdays"],
+               "bio": "I enjoy reading novels, hiking mountains, painting and cooking dinner for friends."}
     db.profiles["vol-1"] = profile
 
     score = service.recommend("vol-1", 10)["items"][0]["score"]
@@ -590,7 +592,8 @@ def test_fitting_opportunity_gets_the_calibrated_cosine_score(db, titan):
         word_vector(embeddings.profile_text(profile)),
         word_vector(embeddings.opportunity_text(db.index["a"])),
     )), 4)
-    assert score == round(service.calibrate(cosine), 4)
+    assert service.SIMILARITY_FLOOR < cosine < service.SIMILARITY_CEILING
+    assert score == round((cosine - 0.15) / 0.40, 4)  # all skills, right day, same place: factor 1
 
 
 @pytest.mark.parametrize("cosine, shown", [
@@ -690,6 +693,13 @@ def test_no_required_skills_uses_the_no_skills_share(monkeypatch):
 def test_apply_factors_keeps_cosine_order_when_scores_clamp():
     # Both below the floor -> 0.0; the closer one still ranks first.
     out = service.apply_factors([("a", 0.05), ("b", 0.12)], {})
+    assert out == [("b", 0.0), ("a", 0.0)]
+
+
+def test_clamped_ties_are_broken_by_fit_not_just_cosine():
+    # Both clamp to 0.0: "a" is slightly closer in text but a poor fit (factor 0.3),
+    # "b" fits (factor 1.0), so "b" ranks first.
+    out = service.apply_factors([("a", 0.14), ("b", 0.12)], {"a": 0.3, "b": 1.0})
     assert out == [("b", 0.0), ("a", 0.0)]
 
 
