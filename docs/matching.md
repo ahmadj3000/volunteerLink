@@ -115,7 +115,25 @@ Titan check). Two changes fix it:
    chosen days/times (`availability_fit`). No preference, or only `emergency`, means no change.
    Applied in both `recommend()` and `rank_volunteers()`. Opportunities are never dropped, only lowered.
 
-Live result (Titan, in memory): a weekends first aider gets the Saturday first-aid shift first (73%),
+### Skills blended into the score (1 Dec 2026)
+
+Text similarity alone overstated weak matches: two short profiles that share a city and one word
+score high. Live case: a volunteer with 1 of 5 required skills scored 68% (58% after the availability
+rule). Measured against that profile, unrelated opportunities still scored 27 to 36% and a strong fit 79%.
+
+`service.match_factor` now multiplies the similarity by the share of the opportunity's required
+skills the volunteer has, then by the availability rule:
+
+    score = similarity x (1 - SKILL_WEIGHT + SKILL_WEIGHT x share) x (0.85 if availability misfits)
+
+with `SKILL_WEIGHT = 0.5`. All skills shared keeps the plain similarity; none halves it. An opportunity
+listing no skills is not penalised. Skills match exactly after trimming and lower-casing, the same rule
+as the frontend's "How you match" panel. Applied in `recommend()` and `rank_volunteers()`.
+
+Live check (image `v6-skills`, task definition `vl-volunteer-api:8`): the 1-of-5 case is now
+0.6802 x 0.6 x 0.85 = 0.3469, shown as 35%, Low match.
+
+Live result (Titan, in memory, before the skills blend): a weekends first aider gets the Saturday first-aid shift first (73%),
 weekday first aid next (60%), then a Saturday kitchen (54%) and tutoring (29%). A teacher available
 evenings gets English tutoring first (61%, everything else 45% or less). The UI shows score × 100 as
 "% match".

@@ -108,14 +108,49 @@ def availability_fit(volunteer_availability, start_at):
     return slot[0] in wanted or ("evenings" in slot and "evenings" in wanted)
 
 
-def apply_availability(ranked, fits):
-    """ranked: [(id, score | None)] from similarity.rank; fits: {id: bool}.
-    Lowers the scores that don't fit, then re-sorts the same way rank() does
-    (highest first, ties by id, unscored last in their original order)."""
-    adjusted = [(i, s if s is None or fits.get(i, True) else round(s * AVAILABILITY_MISMATCH, 4))
-                for i, s in ranked]
+# --- skills ---
+# Text similarity alone rates two short profiles as close even when few skills are
+# shared (a live case: 1 of 5 skills scored 68%). So the share of the opportunity's
+# required skills the volunteer has is blended in:
+#   score = similarity x (1 - SKILL_WEIGHT + SKILL_WEIGHT x share)
+# All skills shared keeps the plain similarity; none halves it. An opportunity that
+# lists no skills is not penalised. Matching is exact after trimming and lower-casing,
+# the same rule as the "How you match" panel in the frontend.
+SKILL_WEIGHT = 0.5
+
+
+def _skill_set(skills):
+    return {str(x).strip().lower() for x in (skills or []) if str(x).strip()}
+
+
+def skill_share(volunteer_skills, required_skills):
+    """Share (0..1) of the required skills the volunteer has; 1.0 when none are required."""
+    required = _skill_set(required_skills)
+    if not required:
+        return 1.0
+    return len(required & _skill_set(volunteer_skills)) / len(required)
+
+
+def match_factor(profile, opportunity):
+    """Multiplier applied to the similarity: skills share, then availability."""
+    factor = 1 - SKILL_WEIGHT + SKILL_WEIGHT * skill_share(profile.get("skills"), opportunity.get("skills"))
+    if not availability_fit(profile.get("availability"), opportunity.get("startAt")):
+        factor *= AVAILABILITY_MISMATCH
+    return factor
+
+
+def apply_factors(ranked, factors):
+    """ranked: [(id, score | None)] from similarity.rank; factors: {id: multiplier}.
+    Scales each score (rounded to 4 places like rank()), then re-sorts the same way
+    rank() does (highest first, ties by id, unscored last in their original order)."""
+    adjusted = [(i, s if s is None else round(s * factors.get(i, 1.0), 4)) for i, s in ranked]
     scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], x[0]))
     return scored + [x for x in adjusted if x[1] is None]
+
+
+def apply_availability(ranked, fits):
+    """Availability only: fits is {id: bool}; a misfit is multiplied by AVAILABILITY_MISMATCH."""
+    return apply_factors(ranked, {i: 1.0 if ok else AVAILABILITY_MISMATCH for i, ok in fits.items()})
 
 
 def rank_volunteers(opportunity_id, volunteer_ids):
@@ -135,9 +170,8 @@ def rank_volunteers(opportunity_id, volunteer_ids):
             (v, volunteer_vector(v, profiles.get(v), stored.get(v), budget) if v in profiles else None)
             for v in ids
         ]
-        fits = {v: availability_fit(profiles[v].get("availability"), opportunity.get("startAt"))
-                for v in ids if v in profiles}
-        ranked = apply_availability(similarity.rank(target, candidates), fits)
+        factors = {v: match_factor(profiles[v], opportunity) for v in ids if v in profiles}
+        ranked = apply_factors(similarity.rank(target, candidates), factors)
         return [{"volunteerId": v, "score": s} for v, s in ranked]
     except Exception as error:
         _log(f"rank_volunteers fell back to unranked: {type(error).__name__}")
@@ -194,9 +228,8 @@ def recommend(volunteer_id, limit):
     budget = [MAX_LAZY_EMBEDS]
     by_id = {o["opportunityId"]: o for o in opportunities}
     candidates = [(o["opportunityId"], opportunity_vector(o, budget)) for o in opportunities]
-    fits = {o["opportunityId"]: availability_fit(profile.get("availability"), o.get("startAt"))
-            for o in opportunities}
-    ranked = apply_availability(similarity.rank(target, candidates), fits)
+    factors = {o["opportunityId"]: match_factor(profile, o) for o in opportunities}
+    ranked = apply_factors(similarity.rank(target, candidates), factors)
     return {"items": [row(by_id[i], s) for i, s in ranked[:limit]],
             "ranked": True, "reason": None}
 

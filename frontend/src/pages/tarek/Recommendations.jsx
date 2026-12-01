@@ -109,7 +109,8 @@ export default function Recommendations() {
       {data?.ranked && (
         <p className="text-xs text-muted-foreground">
           Match is how closely your profile and the opportunity mean the same thing, as judged by the
-          Amazon Titan AI model. Opportunities outside your chosen availability rank lower.
+          Amazon Titan AI model, weighted by how many of the required skills you have. Opportunities
+          outside your chosen availability rank lower.
         </p>
       )}
     </>
