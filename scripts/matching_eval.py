@@ -206,7 +206,7 @@ def main():
     def live_service(vol, opp, cos, vec):
         """The formula exactly as deployed (service.match_factor)."""
         skill_vectors = {s: vec(service.skill_text(s)) for s in service._skill_set(opp["skills"])}
-        return cos * service.match_factor(vol, opp, vec(embeddings.profile_text(vol)), skill_vectors)
+        return service.calibrate(cos) * service.match_factor(vol, opp, vec(embeddings.profile_text(vol)), skill_vectors)
     live_service.name = "S service.match_factor (deployed code)"
     variants.append(live_service)
 

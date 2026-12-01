@@ -172,18 +172,35 @@ def availability_fit(volunteer_availability, start_at):
 #   share         = mean credit over the required skills; 1.0 when none are listed
 #   coverage      = 1 - (1 - share)^2   (diminishing returns: one of three key skills
 #                   for a multi-role opportunity still counts for a lot)
-#   score         = similarity x (1 - SKILL_WEIGHT + SKILL_WEIGHT x coverage)
+#   score         = calibrate(similarity) x (1 - SKILL_WEIGHT + SKILL_WEIGHT x coverage)
 #                   x AVAILABILITY_MISMATCH if the time doesn't fit
 #                   x LOCATION_MISMATCH if both places are given and differ
 #
-# Chosen with scripts/matching_eval.py (12 hand-labelled volunteers x 16 opportunities,
-# live Titan). Against exact-only skills: right matches shown "Low" 5 -> 1, mean score of
-# right matches 56% -> 61%, irrelevant ones 14% -> 16%, none shown "Good"; best match
-# still first for all 12. Results were stable across nearby settings.
-SKILL_WEIGHT = 0.5
-SOFT_SKILL_LOW = 0.22
+# calibrate() stretches Titan's narrow cosine band onto 0..1: unrelated pairs sit near
+# 0.15-0.30 and excellent fits near 0.55-0.75, so raw cosine made a perfect fit show ~80%
+# and one penalty pushed it below "Strong" (a live 5-of-5-skills case showed 69%). It
+# runs before the factors, so a penalty always shows: a wrong day caps a match at 85%.
+#
+# Tuned with scripts/matching_calibrate.py on two hand-labelled sets, live Titan:
+# 60 calibration probes (ideal volunteer + one change at a time, incl. bio-less
+# profiles; target bands written first) and scripts/matching_eval.py's 12 volunteers x
+# 16 opportunities. Result: 55 of 60 probes in target, right matches 86% on average
+# (was 61%) and none shown "Low", irrelevant 9% (was 16%) with none shown "Good", best
+# match first for all 12. 1,165 of 7,290 settings met the same constraints; every top
+# one raised SOFT_SKILL_LOW to 0.30. Below that, nonsense or unrelated skill words got
+# partial credit against short profiles (a live posting's "sskkd" earned 0.69).
+SKILL_WEIGHT = 0.7
+SOFT_SKILL_LOW = 0.30
 SOFT_SKILL_HIGH = 0.40
-LOCATION_MISMATCH = 0.9
+LOCATION_MISMATCH = 0.85
+SIMILARITY_FLOOR = 0.15
+SIMILARITY_CEILING = 0.55
+
+
+def calibrate(similarity_score):
+    """Cosine -> 0..1: SIMILARITY_FLOOR or less is 0, SIMILARITY_CEILING or more is 1."""
+    span = SIMILARITY_CEILING - SIMILARITY_FLOOR
+    return min(1.0, max(0.0, (similarity_score - SIMILARITY_FLOOR) / span))
 
 
 def _skill_set(skills):
@@ -239,11 +256,13 @@ def match_factor(profile, opportunity, profile_vector=None, skill_vectors=None):
 
 
 def apply_factors(ranked, factors):
-    """ranked: [(id, score | None)] from similarity.rank; factors: {id: multiplier}.
-    Scales each score (rounded to 4 places like rank()), then re-sorts the same way
-    rank() does (highest first, ties by id, unscored last in their original order)."""
-    adjusted = [(i, s if s is None else round(s * factors.get(i, 1.0), 4)) for i, s in ranked]
-    scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], x[0]))
+    """ranked: [(id, cosine | None)] from similarity.rank; factors: {id: multiplier}.
+    Calibrates each cosine, scales it (rounded to 4 places like rank()), then re-sorts
+    the same way rank() does (highest first, ties by id, unscored last in their original
+    order). Scores clamped to the same value keep their cosine order."""
+    raw = dict(ranked)
+    adjusted = [(i, s if s is None else round(calibrate(s) * factors.get(i, 1.0), 4)) for i, s in ranked]
+    scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], -raw[x[0]], x[0]))
     return scored + [x for x in adjusted if x[1] is None]
 
 

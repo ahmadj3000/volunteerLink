@@ -161,22 +161,33 @@ The code is in `backend/volunteer/matching/`; the design is in `docs/matching.md
 - Vectors live in DynamoDB (`vl-volunteer-embeddings`, and on `vl-opportunity-index` rows). There
   is no vector database, and ranking is a linear scan.
 - Texts come from `embeddings.profile_text` and `embeddings.opportunity_text`:
-  - Labelled lines: `Skills:`, `Availability:`, `Location:`, and so on.
+  - Labelled lines: `Skills:`, `Availability:`, and so on. **Location is not in the text** (since
+    `v8-calibrated`); it is applied only as a factor, because in the text it counted twice.
   - The opportunity text ends with an `Availability:` line computed from `startAt` in Beirut time
     (UTC+2, UTC+3 from the last Sunday of March to the last Sunday of October).
 - Vectors are made lazily and re-made only when the text hash (`sourceTextHash`) changes.
 
-**Score (current, image `v7-soft-skills`):**
+**Score (code for image `v8-calibrated`; the deploy state is in the table in §3):**
 
 ```
 credit(skill) = 1 if the volunteer lists it exactly (trim + lower-case), else
-                clamp((cos("Skills: <skill>", profile_vector) - 0.22) / (0.40 - 0.22), 0, 1)
+                clamp((cos("Skills: <skill>", profile_vector) - 0.30) / (0.40 - 0.30), 0, 1)
 share         = mean credit over required skills (1.0 if none are listed)
 coverage      = 1 - (1 - share)^2
-score         = cosine(volunteer, opportunity) x (0.5 + 0.5 x coverage)
+calibrated    = clamp((cosine(volunteer, opportunity) - 0.15) / (0.55 - 0.15), 0, 1)
+score         = calibrated x (0.3 + 0.7 x coverage)
                 x 0.85 if the start is outside the volunteer's days/times
-                x 0.9  if both locations are given and neither contains the other
+                x 0.85 if both locations are given and neither contains the other
 ```
+
+- **Why calibrate:** raw Titan cosine sits in a narrow band (irrelevant pairs around 0.15–0.30,
+  excellent fits around 0.55–0.75), so a perfect fit used to show about 80%, and one penalty pushed it
+  under "Strong". A live 5-of-5-skills match with only the day wrong showed 69%; it now shows 85%.
+  The calibration runs before the penalties, so a penalty always shows: a wrong day caps a match at 85%.
+- **Tuning:** `scripts/matching_calibrate.py` grid-searches every constant above against
+  `scripts/matching_calibration_probes.json` (60 probes: per opportunity an ideal volunteer, then one
+  change at a time, including bio-less profiles; target bands were written before scoring) and the
+  ranking set below.
 
 - **Skill vectors:** stored on the index row as `skillEmbeddings` (made at sync time, kept across
   edits). Missing ones are filled within `MAX_LAZY_SKILL_EMBEDS` per request; until then those
@@ -186,15 +197,30 @@ score         = cosine(volunteer, opportunity) x (0.5 + 0.5 x coverage)
 - **Display:** the UI shows `round(score x 100)%`. Tiers in `OpportunityDetail.jsx` (`tierOf`):
   Strong ≥ 70, Good ≥ 55, Fair ≥ 40, otherwise Low.
 - **Evaluation:** `scripts/matching_eval.py` with `scripts/matching_eval_data.json` (12 labelled
-  volunteers × 16 opportunities, live Titan). Results: NDCG@3 0.959, best match first 12 of 12, right
-  matches average 61%, irrelevant ones 16%. Run it after any change to the formula:
-  `AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1 python scripts/matching_eval.py --show`.
+  volunteers × 16 opportunities, live Titan).
+
+  | | v7 | v8-calibrated |
+  |---|---|---|
+  | Calibration probes in target | 27/60 | 55/60 |
+  | NDCG@3 | 0.959 | 0.969 |
+  | Best match first | 12/12 | 12/12 |
+  | Right matches: average / shown Low | 61% / 1 | 86% / 0 |
+  | Irrelevant: average / shown Good | 16% / 0 | 9% / 0 |
+
+  Run both scripts after any change to the formula:
+  `AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1 python scripts/matching_eval.py --show` and
+  `... python scripts/matching_calibrate.py`.
 
 **Remaining weaknesses:**
-1. The evaluation set is small and labelled by one person.
+1. The evaluation sets are small and labelled by one person.
 2. Location is text containment, not distance (Beirut vs Jounieh counts as different, Beirut vs Hamra too).
 3. An opportunity that lists no skills is not penalised.
-4. The scale is compressed: a perfect fit is about 0.8, so "Strong" needs all skills.
+4. A long bio dilutes similarity: on live data, a 3/3-skills volunteer with a full bio showed 83%
+   while 2/3-skills volunteers with terse profiles showed 92%. All are "Strong", but the order is off.
+5. Soft credit can't fully separate synonyms from nonsense words (median cosine 0.35 vs 0.28), so
+   a made-up skill can still earn a little credit.
+6. Half-skill matches with a close sibling skill (first aid → CPR) read 91–98%. That's defensible,
+   but above the target band.
 
 To run Titan locally against the real code:
 - From `backend/volunteer`, set `AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1
