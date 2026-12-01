@@ -207,7 +207,9 @@ def main():
         """The formula exactly as deployed (service.match_factor)."""
         skill_vectors = {s: vec(service.skill_text(s)) for s in service._skill_set(opp["skills"])}
         return service.calibrate(cos) * service.match_factor(vol, opp, vec(embeddings.profile_text(vol)), skill_vectors)
-    live_service.name = "S service.match_factor (deployed code)"
+    # Not comparable with A-L above: those are raw cosine x factors, S is calibrated
+    # (service.calibrate) like the app. matching_calibrate.py compares like with like.
+    live_service.name = "S deployed code (calibrated %)"
     variants.append(live_service)
 
     print(f"{'variant':38s} ndcg@3 top1_ok top1_best rel_mean irr_mean irr_good rel_low")

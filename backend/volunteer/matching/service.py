@@ -182,19 +182,23 @@ def availability_fit(volunteer_availability, start_at):
 # runs before the factors, so a penalty always shows: a wrong day caps a match at 85%.
 #
 # Tuned with scripts/matching_calibrate.py on two hand-labelled sets, live Titan:
-# 60 calibration probes (ideal volunteer + one change at a time, incl. bio-less
-# profiles; target bands written first) and scripts/matching_eval.py's 12 volunteers x
-# 16 opportunities. Result: 55 of 60 probes in target, right matches 86% on average
-# (was 61%) and none shown "Low", irrelevant 9% (was 16%) with none shown "Good", best
-# match first for all 12. 1,165 of 7,290 settings met the same constraints; every top
-# one raised SOFT_SKILL_LOW to 0.30. Below that, nonsense or unrelated skill words got
-# partial credit against short profiles (a live posting's "sskkd" earned 0.69).
+# 66 calibration probes (ideal volunteer + one change at a time, incl. bio-less
+# profiles and skill-less postings; target bands written first) and
+# scripts/matching_eval.py's 12 volunteers x 16 opportunities. Result: 60 of 66 probes
+# in target (previous formula 30), right matches 86% on average (was 61%) and none shown
+# "Low", irrelevant 9% (was 16%) with none shown "Good", best match first for all 12.
+# 1,165 of 7,290 settings met the same constraints; every top one raised SOFT_SKILL_LOW
+# to 0.30. Below that, nonsense or unrelated skill words got partial credit against
+# short profiles (a live posting's "sskkd" earned 0.69). NO_SKILLS_SHARE stays 1.0:
+# unrelated volunteers scored 12-20% on skill-less postings, and lowering it only
+# pulled down the volunteers who fit.
 SKILL_WEIGHT = 0.7
 SOFT_SKILL_LOW = 0.30
 SOFT_SKILL_HIGH = 0.40
 LOCATION_MISMATCH = 0.85
 SIMILARITY_FLOOR = 0.15
 SIMILARITY_CEILING = 0.55
+NO_SKILLS_SHARE = 1.0
 
 
 def calibrate(similarity_score):
@@ -221,11 +225,13 @@ def soft_skill_credit(cosine):
 
 
 def skill_coverage(volunteer_skills, required_skills, profile_vector=None, skill_vectors=None):
-    """0..1 after the diminishing-returns curve; 1.0 when nothing is required.
+    """0..1 after the diminishing-returns curve. When nothing is required the share is
+    NO_SKILLS_SHARE: similarity alone then decides, and calibration stretches it, so a
+    full share would let an unrelated skill-less posting read "Strong".
     Without vectors (Bedrock down, or not made yet) only exact matches count."""
     required = sorted(_skill_set(required_skills))
     if not required:
-        return 1.0
+        return 1 - (1 - NO_SKILLS_SHARE) ** 2
     have = _skill_set(volunteer_skills)
     total = 0.0
     for skill in required:
@@ -259,7 +265,8 @@ def apply_factors(ranked, factors):
     """ranked: [(id, cosine | None)] from similarity.rank; factors: {id: multiplier}.
     Calibrates each cosine, scales it (rounded to 4 places like rank()), then re-sorts
     the same way rank() does (highest first, ties by id, unscored last in their original
-    order). Scores clamped to the same value keep their cosine order."""
+    order). Scores clamped to the same value keep their cosine order (to the 4 decimals
+    rank() keeps)."""
     raw = dict(ranked)
     adjusted = [(i, s if s is None else round(calibrate(s) * factors.get(i, 1.0), 4)) for i, s in ranked]
     scored = sorted((x for x in adjusted if x[1] is not None), key=lambda x: (-x[1], -raw[x[0]], x[0]))
@@ -333,7 +340,9 @@ def recommend(volunteer_id, limit):
     profile = store.get_profile(volunteer_id)
     target = None
     reason = None
-    if not profile:
+    if not profile or not embeddings.profile_text(profile):
+        # No profile, or nothing to match on (e.g. only a name and location): the
+        # browser asks for skills and availability, rather than blaming Bedrock.
         reason = "profile_missing"
     else:
         target = volunteer_vector(volunteer_id, profile, store.get_volunteer_embedding(volunteer_id))

@@ -6,7 +6,7 @@ penalty dropped it below "Strong". This script grid-searches the whole score sha
 
     cal(x)   = clamp((x - lo) / (hi - lo), 0, 1)           similarity -> 0..1
     credit   = 1 for a listed skill, else clamp((cos(skill, profile) - slo) / (shi - slo))
-    coverage = 1 - (1 - mean credit)^2
+    coverage = 1 - (1 - share)^2, share = mean credit, or ns when the opportunity lists no skills
     "mult":  score = cal(cosine) x (1 - w + w x coverage) x penalties
     "blend": score = (w' x cal(cosine) + (1 - w') x coverage) x penalties
     penalties = avail if the time doesn't fit, x loc if both places differ
@@ -19,7 +19,10 @@ real text builders (backend/volunteer/matching/embeddings.py):
 
 Run from the repo root:
     AWS_PROFILE=vl-vol AWS_DEFAULT_REGION=us-east-1 python scripts/matching_calibrate.py
-    ... --show lo,hi,avail,loc,slo,shi,mode,w     every probe and ranking row for one setting
+    ... --show lo,hi,avail,loc,slo,shi,mode,w,ns  every probe and ranking row for one setting
+
+On start it checks that score() with service.py's constants equals the deployed code
+(service.calibrate x service.match_factor) on every pair, so the two can't drift apart.
 """
 
 import argparse
@@ -38,7 +41,8 @@ import matching_eval as ev  # noqa: E402
 from matching import embeddings, service, similarity  # noqa: E402
 
 LIVE = (service.SIMILARITY_FLOOR, service.SIMILARITY_CEILING, service.AVAILABILITY_MISMATCH,
-        service.LOCATION_MISMATCH, service.SOFT_SKILL_LOW, service.SOFT_SKILL_HIGH, "mult", service.SKILL_WEIGHT)
+        service.LOCATION_MISMATCH, service.SOFT_SKILL_LOW, service.SOFT_SKILL_HIGH, "mult", service.SKILL_WEIGHT,
+        service.NO_SKILLS_SHARE)
 
 
 def prepare(pairs, vec):
@@ -47,8 +51,11 @@ def prepare(pairs, vec):
     for vol, opp in pairs:
         pv = vec(embeddings.profile_text(vol))
         have = service._skill_set(vol["skills"])
+        cos = similarity.cosine(pv, vec(embeddings.opportunity_text(opp)))
+        skill_vectors = {s: vec(service.skill_text(s)) for s in service._skill_set(opp["skills"])}
         out.append({
-            "cos": similarity.cosine(pv, vec(embeddings.opportunity_text(opp))),
+            "cos": cos,
+            "deployed": service.calibrate(cos) * service.match_factor(vol, opp, pv, skill_vectors),
             # per required skill: None = listed exactly, else cosine of "Skills: <skill>" to the profile
             "skills": [None if s in have else similarity.cosine(vec(service.skill_text(s)), pv)
                        for s in sorted(service._skill_set(opp["skills"]))],
@@ -58,23 +65,25 @@ def prepare(pairs, vec):
     return out
 
 
-def score(p, lo, hi, avail, loc, slo, shi, mode, w):
+def score(p, lo, hi, avail, loc, slo, shi, mode, w, ns=1.0):
     clamp = lambda x: min(1.0, max(0.0, x))
     cal = clamp((p["cos"] - lo) / (hi - lo))
     if p["skills"]:
         share = sum(1.0 if c is None else clamp((c - slo) / (shi - slo)) for c in p["skills"]) / len(p["skills"])
-        coverage = 1 - (1 - share) ** 2
     else:
-        coverage = 1.0
+        share = ns
+    coverage = 1 - (1 - share) ** 2
     base = cal * (1 - w + w * coverage) if mode == "mult" else w * cal + (1 - w) * coverage
     return base * (1 if p["avail"] else avail) * (1 if p["place"] else loc)
 
 
 def load(vec):
-    probes = json.load(open(os.path.join(ROOT, "scripts", "matching_calibration_probes.json"), encoding="utf-8"))
+    with open(os.path.join(ROOT, "scripts", "matching_calibration_probes.json"), encoding="utf-8") as f:
+        probes = json.load(f)
     rows = [(c["opportunity"]["id"], kind, v, c["opportunity"])
             for c in probes["cases"] for kind, v in c["volunteers"].items()]
-    data = json.load(open(os.path.join(ROOT, "scripts", "matching_eval_data.json"), encoding="utf-8"))
+    with open(os.path.join(ROOT, "scripts", "matching_eval_data.json"), encoding="utf-8") as f:
+        data = json.load(f)
     pairs = [(v, o) for v in data["volunteers"] for o in data["opportunities"]]
     return probes["targets"], rows, prepare([(v, o) for _, _, v, o in rows], vec), data, pairs, prepare(pairs, vec)
 
@@ -103,9 +112,9 @@ def evaluator(targets, rows, probe_pre, data, pairs, rank_pre):
             ranked = [i for _, _, i in sorted(per_vol[vol["id"]], key=lambda x: (-x[0], x[1], x[2]))]
             nd.append(ev.ndcg_at(ranked, vol["relevant"]))
             best.append(vol["relevant"].get(ranked[0], 0) == 2)
-        m = lambda xs: sum(xs) / len(xs)
+        m = lambda xs: sum(xs) / len(xs) if xs else 0.0
         return {"probes": ok, "ndcg": round(m(nd), 3), "best": sum(best), "rel": round(100 * m(rel)),
-                "rel_min": round(100 * min(rel)), "irr": round(100 * m(irr)), "irr_max": round(100 * max(irr)),
+                "rel_min": round(100 * min(rel, default=0)), "irr": round(100 * m(irr)), "irr_max": round(100 * max(irr, default=0)),
                 "irr_good": sum(s >= 0.55 for s in irr), "irr_fair": sum(s >= 0.40 for s in irr),
                 "rel_low": sum(s < 0.40 for s in rel)}
     return evaluate
@@ -122,10 +131,13 @@ def main():
     with open(cache_path, "w", encoding="utf-8") as f:
         json.dump(cache, f)
     evaluate = evaluator(targets, rows, probe_pre, data, pairs, rank_pre)
+    drift = [abs(score(p, *LIVE) - p["deployed"]) for p in probe_pre + rank_pre]
+    assert max(drift) < 1e-9, f"score() no longer matches service.py (max diff {max(drift)})"
+    print(f"score() matches the deployed code on all {len(drift)} pairs")
 
     if args.show:
-        *nums, mode, w = args.show.split(",")
-        print(json.dumps(evaluate((*map(float, nums), mode, float(w)), show=True)))
+        *nums, mode, w, ns = args.show.split(",")
+        print(json.dumps(evaluate((*map(float, nums), mode, float(w), float(ns)), show=True)))
         return
 
     n = len(rows)

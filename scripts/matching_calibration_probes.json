@@ -1,5 +1,5 @@
 {
-  "_about": "Calibration probes for the displayed match %. For each opportunity: an ideal volunteer, then controlled variants that each change one thing. Target bands (percent, inclusive) were written before any scores were seen. Tiers in the UI: Strong >= 70, Good >= 55, Fair >= 40, Low < 40. Times are UTC; Beirut is UTC+2 in January. Terse variants (added after a live check showed many real profiles have no bio) drop the bio: users often fill in only skills and availability.",
+  "_about": "Calibration probes for the displayed match %. For each opportunity: an ideal volunteer, then controlled variants that each change one thing. Target bands (percent, inclusive) were written before any scores were seen. Tiers in the UI: Strong >= 70, Good >= 55, Fair >= 40, Low < 40. Times are UTC; Beirut is UTC+2 in January. Terse variants (added after a live check showed many real profiles have no bio) drop the bio: users often fill in only skills and availability. noskill_* cases (added after review) are opportunities that list no skills: a fitting volunteer should still read well, an unrelated one must not.",
   "targets": {
     "ideal": [
       85,
@@ -40,6 +40,14 @@
     "terse_unrelated": [
       0,
       35
+    ],
+    "noskill_fit": [
+      65,
+      100
+    ],
+    "noskill_unrelated": [
+      0,
+      40
     ]
   },
   "cases": [
@@ -796,6 +804,108 @@
             "weekends"
           ],
           "location": "Akkar"
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p7",
+        "title": "Enter aid registration forms",
+        "skills": [],
+        "location": "Beirut",
+        "description": "Type paper registration forms from displaced families into a spreadsheet so aid is shared fairly.",
+        "startAt": "2030-01-09T07:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "data entry",
+            "excel"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Office assistant, fast and accurate typist, I work in spreadsheets every day."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "first aid",
+            "cpr"
+          ],
+          "availability": [
+            "weekdays"
+          ],
+          "location": "Beirut",
+          "bio": "Paramedic on an ambulance crew."
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p8",
+        "title": "Visit elderly people living alone",
+        "skills": [],
+        "location": "Tripoli",
+        "description": "Spend an afternoon chatting with elderly people who live alone and help with small errands.",
+        "startAt": "2030-01-12T12:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "listening",
+            "caregiving"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "I looked after my grandmother for years and enjoy keeping older people company."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "web development",
+            "javascript"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Tripoli",
+          "bio": "Backend developer building APIs."
+        }
+      }
+    },
+    {
+      "opportunity": {
+        "id": "p9",
+        "title": "Sort donated winter clothes",
+        "skills": [],
+        "location": "Saida",
+        "description": "Sort and fold donated coats and blankets at the warehouse before distribution.",
+        "startAt": "2030-01-13T08:00:00+00:00"
+      },
+      "volunteers": {
+        "noskill_fit": {
+          "skills": [
+            "organizing",
+            "warehouse"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Saida",
+          "bio": "I worked in a clothing store stockroom and like sorting and organizing."
+        },
+        "noskill_unrelated": {
+          "skills": [
+            "graphic design",
+            "illustration"
+          ],
+          "availability": [
+            "weekends"
+          ],
+          "location": "Saida",
+          "bio": "Illustrator drawing children's books."
         }
       }
     }

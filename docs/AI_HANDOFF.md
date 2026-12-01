@@ -185,7 +185,7 @@ score         = calibrated x (0.3 + 0.7 x coverage)
   under "Strong". A live 5-of-5-skills match with only the day wrong showed 69%; it now shows 85%.
   The calibration runs before the penalties, so a penalty always shows: a wrong day caps a match at 85%.
 - **Tuning:** `scripts/matching_calibrate.py` grid-searches every constant above against
-  `scripts/matching_calibration_probes.json` (60 probes: per opportunity an ideal volunteer, then one
+  `scripts/matching_calibration_probes.json` (66 probes: per opportunity an ideal volunteer, then one
   change at a time, including bio-less profiles; target bands were written before scoring) and the
   ranking set below.
 
@@ -201,7 +201,7 @@ score         = calibrated x (0.3 + 0.7 x coverage)
 
   | | v7 | v8-calibrated |
   |---|---|---|
-  | Calibration probes in target | 27/60 | 55/60 |
+  | Calibration probes in target | 30/66 | 60/66 |
   | NDCG@3 | 0.959 | 0.969 |
   | Best match first | 12/12 | 12/12 |
   | Right matches: average / shown Low | 61% / 1 | 86% / 0 |

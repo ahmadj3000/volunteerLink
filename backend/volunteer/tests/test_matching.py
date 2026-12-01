@@ -322,6 +322,15 @@ def test_no_profile_gives_unranked_list_not_error(catalog, as_user):
     assert len(body["items"]) == 3
 
 
+def test_profile_with_nothing_to_match_on_asks_for_skills(catalog, as_user, titan):
+    # Location is not embedded, so a name + location profile has no text to match.
+    catalog.profiles["loc-only"] = {"volunteerId": "loc-only", "fullName": "A", "location": "Beirut"}
+    as_user("loc-only")
+    body = client.get("/me/recommendations").json()
+    assert body["ranked"] is False and body["reason"] == "profile_missing"
+    assert titan.calls == 0
+
+
 def test_bedrock_down_gives_unranked_list_not_error(catalog, as_user, titan):
     titan.down = True
     as_user("vol-1")
@@ -668,6 +677,14 @@ def test_apply_factors_scales_and_resorts():
     out = service.apply_factors([("a", 0.55), ("b", None), ("c", 0.45)], {"a": 0.5, "c": 1.0})
     # calibrate: a 0.55 -> 1.0 x 0.5 = 0.5; c 0.45 -> 0.75
     assert out == [("c", 0.75), ("a", 0.5), ("b", None)]
+
+
+def test_no_required_skills_uses_the_no_skills_share(monkeypatch):
+    opp = {"skills": [], "startAt": TUE_MORNING, "location": "Beirut"}
+    vol = {"skills": ["cooking"], "availability": ["weekdays"], "location": "Beirut"}
+    assert service.match_factor(vol, opp) == pytest.approx(1.0)  # NO_SKILLS_SHARE 1.0: similarity decides
+    monkeypatch.setattr(service, "NO_SKILLS_SHARE", 0.5)
+    assert service.match_factor(vol, opp) == pytest.approx(0.3 + 0.7 * 0.75)
 
 
 def test_apply_factors_keeps_cosine_order_when_scores_clamp():
